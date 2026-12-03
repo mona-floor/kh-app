@@ -343,8 +343,9 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
     <div id="s-pending" class="muted"></div>
     <button class="btn sub" id="s-flush">今すぐ送信</button>
   </div>
-  <div class="card adm">
+  <div class="card">
     <h3>この端末から消去</h3>
+    <p class="muted" style="margin:0 0 6px">機種変更・担当交代・紛失前の整理などで使います。サーバー上の評価データは消えません。</p>
     <button class="btn red" id="k-wipe">この端末の設定・キャッシュを全消去</button>
   </div>
 </section>
@@ -3643,7 +3644,7 @@ function bind(){
     cryptKey=null;renderSettings();setSync('パスワード未入力');
   };
   $('#k-wipe').onclick=async()=>{
-    if(!await ask('この端末の接続設定・パスワード・キャッシュ・未送信データを全て消去します。'))return;
+    if(!await ask('この端末の接続設定・パスワード・店舗設定・キャッシュを全て消去します。\nサーバー上の評価データは消えません。'+(pending.length?`\n\n⚠ まだ送信していない評価などが${pending.length}件あります。消去すると失われます。先に［⟳ 同期］を押してください。`:'')))return;
     Object.keys(localStorage).filter(k=>k.startsWith('kh_')).forEach(k=>localStorage.removeItem(k));try{sessionStorage.clear()}catch(e){}
     location.reload();
   };
