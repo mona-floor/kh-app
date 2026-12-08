@@ -75,6 +75,9 @@ body.nonadmin:not(.showadmin) #admin-card,body.nonadmin .adm,body.nonadmin [data
 .ghf{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .ghb{display:flex;gap:6px}
 .ghb button{border:0;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;background:rgba(255,255,255,.92);color:#1f2937}
+.kbu{display:flex;align-items:center;gap:8px;margin-top:6px}
+.kbu .kn{flex:none;width:4.5em;font-size:15px}
+.kbu .stepper{flex:1}
 .evgo{display:block;width:100%;margin-top:10px}
 .others{margin-top:8px;background:var(--cell);border-radius:10px;padding:8px 10px;font-size:13px}
 .others div{margin-top:3px}
@@ -216,8 +219,9 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
     <label style="margin-top:0">機種（機種ベースに登録した機種から選択）</label>
     <select id="e-mid" style="font-size:17px;font-weight:600"></select>
     <div id="e-minfo" class="muted" style="margin-top:4px"></div>
-    <label>希望台数</label>
-    <div class="stepper"><button data-step="-1">−</button><input id="e-units" type="number" inputmode="numeric" min="0" value="0"><button data-step="1">＋</button></div>
+    <label>希望台数<span id="e-unitsum" class="muted"></span></label>
+    <div class="stepper" id="e-single"><button data-step="-1">−</button><input id="e-units" type="number" inputmode="numeric" min="0" value="0"><button data-step="1">＋</button></div>
+    <div id="e-kbunits"></div>
     <div class="tgl" id="e-kireki"><span>自店で機歴として見ている</span><b id="e-kirekist">見ない</b></div>
   </div>
   <div class="card" id="e-items"></div>
@@ -238,6 +242,7 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
   <div class="seg" id="l-filter"><button data-f="" class="on">全て</button><button data-f="miss">未記入店舗あり</button></div>
   <div class="endbar adm"><span id="l-selcnt">0件選択</span><button class="btn sm red" id="l-endexec" disabled>終了へ移動（実行）</button></div>
   <div id="l-out"></div>
+  <button class="btn" id="l-sheetcopy">📋 案件一覧（スプシ）用に台数をコピー</button>
   <button class="btn sub" id="l-csv">CSV出力</button>
 </section>
 
@@ -2956,18 +2961,34 @@ function renderItemsForm(){
   else ed.style.display='none';
 }
 let baseSnap='',curMid='';
-function snap(){return JSON.stringify({s:Object.entries(form.scores).filter(([k,v])=>v>0).sort(),u:+$('#e-units').value||0,c:$('#e-comment').value.trim(),k:!!form.kireki})}
+function snap(){return JSON.stringify({s:Object.entries(form.scores).filter(([k,v])=>v>0).sort(),u:+$('#e-units').value||0,ub:form.unitsBy||null,c:$('#e-comment').value.trim(),k:!!form.kireki})}
 function setBase(){baseSnap=snap();curMid=$('#e-mid').value}
 const isDirty=()=>snap()!==baseSnap;
 async function confirmDiscard(){   // 保存していない入力がある時だけ確認
   if(!isDirty())return true;
   return ask('編集中のデータは保存されていません。\n消去して切り替えますか？\n\nOK：消去して切り替え\nキャンセル：編集に戻る');
 }
+const kbList=m=>m&&m.kubun?m.kubun.split('・').map(x=>x.trim()).filter(Boolean):[];
+function renderUnits(){   // 区分（本体・パネル等）が2つ以上ある機種は区分ごとに台数を入れる
+  const m=getM($('#e-mid').value),kb=kbList(m);
+  if(kb.length<2){$('#e-single').style.display='';$('#e-kbunits').innerHTML='';$('#e-unitsum').textContent='';form.unitsBy=null;return}
+  form.unitsBy=form.unitsBy||{};
+  $('#e-single').style.display='none';
+  $('#e-kbunits').innerHTML=kb.map(k=>`<div class="kbu"><span class="kn">${esc(k)}</span><div class="stepper"><button data-kstep="-1" data-kb="${esc(k)}">−</button><input type="number" inputmode="numeric" min="0" data-kbin="${esc(k)}" value="${form.unitsBy[k]||0}"><button data-kstep="1" data-kb="${esc(k)}">＋</button></div></div>`).join('');
+  syncUnitSum();
+}
+function syncUnitSum(){
+  if(!form.unitsBy)return;
+  const t=Object.values(form.unitsBy).reduce((a,b)=>a+(+b||0),0);
+  $('#e-units').value=t;$('#e-unitsum').textContent=`（合計 ${t}台）`;
+}
 function loadRecord(r){
   form={scores:Object.assign({},r.scores),kireki:!!r.kireki};editMid=r.mid;
   if(r.sm&&r.sm!==SMX())Object.keys(form.scores).forEach(k=>{form.scores[k]=Math.round(form.scores[k]*SMX()/r.sm)});
   $('#e-units').value=r.units||0;$('#e-comment').value=r.comment||'';
-  renderItemsForm();setBase();
+  const kb=kbList(getM(r.mid));
+  form.unitsBy=r.unitsBy?Object.assign({},r.unitsBy):(kb.length>1?{[kb[0]]:r.units||0}:null);   // 旧データは先頭区分に入れる
+  renderItemsForm();renderUnits();setBase();
 }
 function othersBlock(m){
   const r=aggRow(m);
@@ -2984,6 +3005,7 @@ function onNameChange(){
     if(r){loadRecord(r);flag=' ／ <b>評価済み（修正モード）</b>'}
   }
   $('#e-minfo').innerHTML=m?machineInfoLine(m)+flag+othersBlock(m):'';
+  renderUnits();
 }
 async function startEdit(mid){
   const r=(evals[me.store]||[]).find(x=>x.mid===mid);if(!r)return;
@@ -2992,7 +3014,7 @@ async function startEdit(mid){
   loadRecord(r);onNameChange();
   switchTab('eval');window.scrollTo(0,0);
 }
-function clearForm(){form={scores:{},kireki:false};editMid=null;$('#e-mid').value='';$('#e-units').value=0;$('#e-comment').value='';$('#e-minfo').textContent='';renderItemsForm();setBase()}
+function clearForm(){form={scores:{},kireki:false};editMid=null;$('#e-mid').value='';$('#e-units').value=0;$('#e-comment').value='';$('#e-minfo').textContent='';renderItemsForm();renderUnits();setBase()}
 function renderMine(){
   if(!me.store){$('#e-mine').innerHTML='<p class="muted">設定タブでこの端末の店舗を選んでください。</p>';return}
   const am=active();
@@ -3002,7 +3024,7 @@ function renderMine(){
     const m=getM(r.mid);const t=recTotal(r);
     return `<div class="card"><div class="mc top" style="display:flex;justify-content:space-between"><span class="name jl" data-jump="${esc(r.mid)}">${esc(m?mLabel(m):r.name)}</span><span class="score"><span class="st">${starStr(t)}</span> ${fmt(t)}</span></div>
       <div style="font-size:13px;margin-top:2px;display:flex;justify-content:space-between;gap:8px"><span>販売台数 <b>${m&&m.sales?Number(m.sales).toLocaleString()+'台':'未入力'}</b></span>${m&&m.maker?`<span class="mk2">${esc(m.maker)}</span>`:''}</div>
-      <div style="font-size:15px">自店希望台数 <b style="font-size:20px;color:var(--primary)">${r.units||0}</b>台${r.kireki?' <span class="badge warn">機歴</span>':''}${r._local?'　<b style="color:#dc2626;font-size:13px">未送信</b>':''}</div>
+      <div style="font-size:15px">自店希望台数 <b style="font-size:20px;color:var(--primary)">${r.units||0}</b>台${r.unitsBy?`<span class="muted">（${Object.entries(r.unitsBy).map(([k,v])=>esc(k)+v).join('・')}）</span>`:''}${r.kireki?' <span class="badge warn">機歴</span>':''}${r._local?'　<b style="color:#dc2626;font-size:13px">未送信</b>':''}</div>
       ${r.comment?`<div class="muted" style="white-space:pre-wrap">${esc(r.comment)}</div>`:''}
       <div class="acts"><button class="btn sm sub" data-jump="${esc(r.mid)}">集計で見る ›</button><button class="btn sm sub" data-edit="${esc(r.mid)}">修正</button><button class="btn sm sub" data-del="${esc(r.mid)}" style="color:#b91c1c">削除</button></div></div>`;
   }).join(''):'<p class="muted">まだ評価がありません。</p>';
@@ -3013,7 +3035,8 @@ function saveEval(){
   if(!store)return toast('設定タブで店舗を選択してください');
   if(!m)return toast('機種を選択してください');
   if(!Object.values(form.scores).some(v=>v>0))return toast('星を1つ以上つけてください');
-  const rec={mid:m.id,name:m.name,store,units:+$('#e-units').value||0,
+  if(form.unitsBy)syncUnitSum();
+  const rec={mid:m.id,name:m.name,store,units:+$('#e-units').value||0,unitsBy:form.unitsBy?Object.assign({},form.unitsBy):undefined,
     scores:Object.assign({},form.scores),sm:SMX(),kireki:!!form.kireki,comment:$('#e-comment').value.trim(),at:new Date().toISOString()};
   const oldMid=editMid&&editMid!==m.id?editMid:null;   // 機種名を付け替えた場合は旧記録を消す
   evals[store]=(evals[store]||[]).filter(x=>x.mid!==m.id&&x.mid!==oldMid).concat([Object.assign({_local:1},rec)]);
@@ -3173,6 +3196,7 @@ function toDate(md){
 }
 function guessType(name){const n=name.normalize('NFKC');if(/^(L|S|スマスロ|パチスロ)/i.test(n))return 'スロット';if(/^(e|P|CR|PA|PF)/i.test(n))return 'パチンコ';return ''}
 function parseImport(text){
+  text=String(text).replace(/^##[^\n]*\n/,'');
   const rows=parseTSV(text).filter(r=>r.some(Boolean));
   let map=null,start=0;
   const h=rows[0]||[];
@@ -3464,6 +3488,83 @@ async function doInstall(){
     <ol style="padding-left:1.3em;line-height:2"><li>Chromeの右上 <b>︙</b> をタップ</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b>をタップ</li><li><b>「追加」</b>／<b>「インストール」</b>をタップ</li></ol>
     <p class="muted">メニューに出ない場合は、少し待ってからもう一度お試しください。</p><button class="btn sub" data-close>閉じる</button></div>`);
 }
+function colName(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+const stKey=x=>String(x||'').normalize('NFKC').replace(/\s/g,'').replace(/店$/,'');
+async function fetchSheetRaw(){
+  if(!config.sheetUrl)throw new Error('スプレッドシート連携が未設定です（管理者の設定）');
+  const u=config.sheetUrl+(config.sheetUrl.includes('?')?'&':'?')+'nocache=1&key='+encodeURIComponent(config.sheetKey||'');
+  const r=await fetch(u,{redirect:'follow',cache:'no-store'});const t=await r.text();
+  if(!r.ok||t.trim()==='NG')throw new Error(t.trim()==='NG'?'合言葉が違います':'取得失敗 '+r.status);
+  return t;
+}
+function buildSheetCols(raw,onlyStore){
+  const m0=String(raw).match(/^##start=(\d+)/);
+  const start=m0?+m0[1]:null;                                 // 見出し行の行番号（GAS新版のみ）
+  const rows=parseTSV(String(raw).replace(/^##[^\n]*\n/,''));
+  const head=rows[0]||[];
+  const nameCol=head.findIndex(c=>/機種名/.test(c)),kbCol=head.findIndex(c=>/本体|パネル|リユース|区分/.test(c));
+  if(nameCol<0)throw new Error('「機種名」の列が見つかりません');
+  // 店舗名が並ぶ行（見出しの次あたり）を探す
+  let sr=-1,map={};
+  for(let i=0;i<Math.min(rows.length,6);i++){
+    const mm={};rows[i].forEach((c,j)=>{const k=stKey(c);if(!k)return;const st=config.stores.find(s=>{const n=stKey(s.name);return n===k||n.startsWith(k)||k.startsWith(n)});if(st&&mm[st.id]==null)mm[st.id]=j});
+    if(Object.keys(mm).length>Object.keys(map).length){map=mm;sr=i}
+  }
+  if(sr<0||!Object.keys(map).length)throw new Error('店舗名の列が見つかりません（店舗マスタの名前と表の見出しを確認）');
+  const cols=Object.values(map);let c1=Math.min(...cols),c2=Math.max(...cols);
+  if(onlyStore){if(map[onlyStore]==null)throw new Error('自店の列が表に見つかりません');c1=c2=map[onlyStore]}
+  const unmatched=config.stores.filter(s=>map[s.id]==null).map(s=>s.name);
+  const out=[],chg=[],conf=[];let cur=null,first=true;
+  for(let i=sr+1;i<rows.length;i++){
+    const r=rows[i],nm=(r[nameCol]||'').trim();
+    if(nm){cur=findMachine(nm);first=true}else first=false;
+    const kb=kbCol>=0?(r[kbCol]||'').trim():'';
+    const line=[];
+    for(let c=c1;c<=c2;c++){
+      const old=(r[c]||'').trim();
+      const sid=Object.keys(map).find(k=>map[k]===c);
+      const rec=sid&&cur?(evals[sid]||[]).find(x=>x.mid===cur.id):null;
+      let v=old;
+      if(rec){
+        let n;
+        if(rec.unitsBy&&kb)n=+rec.unitsBy[kb]||0;
+        else n=first?(+rec.units||0):0;                          // 区分なしの評価は機種の1行目に入れる
+        v=n>0?String(n):'-';
+        if(v!==old){chg.push(1);if(old&&old!=='-'&&old!==v)conf.push(`${nm||cur.name}${kb?'（'+kb+'）':''} ${storeName(sid)}：表 ${old} → アプリ ${v}`)}
+      }
+      line.push(v);
+    }
+    out.push(line.join('\t'));
+  }
+  // 末尾の空行は除く
+  while(out.length&&!out[out.length-1].replace(/\t/g,'').trim())out.pop();
+  const firstRow=start!=null?start+sr+1:null;
+  return {text:out.join('\n'),cell:firstRow?colName(c1)+firstRow:colName(c1)+'（店舗名の行の1つ下）',
+    range:colName(c1)+(c1!==c2?'〜'+colName(c2):''),changes:chg.length,conflicts:conf,unmatched};
+}
+async function openSheetCopy(){
+  openModal(`<div class="card"><h3>案件一覧（スプシ）用に台数をコピー</h3><p class="muted">表を読み込み中…</p><button class="btn sub" data-close>閉じる</button></div>`);
+  let raw;try{raw=await fetchSheetRaw()}catch(e){$('#sheet').innerHTML=`<div class="card"><h3>読み込みできません</h3><p>${esc(e.message)}</p><button class="btn sub" data-close>閉じる</button></div>`;return}
+  const draw=(only)=>{
+    let r;try{r=buildSheetCols(raw,only)}catch(e){$('#sheet').innerHTML=`<div class="card"><h3>表の形を読み取れません</h3><p>${esc(e.message)}</p><button class="btn sub" data-close>閉じる</button></div>`;return}
+    $('#sheet').innerHTML=`<div class="card"><h3>案件一覧（スプシ）用に台数をコピー</h3>
+      <div class="seg" id="sc-mode"><button data-o="" class="${only?'':'on'}">全店分</button>${me.store?`<button data-o="${esc(me.store)}" class="${only?'on':''}">自店のみ</button>`:''}</div>
+      <ol style="padding-left:1.3em;line-height:1.9;margin:10px 0">
+        <li>下の［コピー］を押す</li>
+        <li>案件一覧を開き、<b style="font-size:18px;color:var(--primary)">${esc(r.cell)}</b> のセルを1つ選ぶ</li>
+        <li>貼り付け（Ctrl+V／長押し→貼り付け）</li></ol>
+      <div class="muted">対象列：${esc(r.range)}　アプリの評価で変わるセル：<b>${r.changes}</b>件（評価のない機種は表の今の値をそのまま残します）</div>
+      ${r.conflicts.length?`<div class="dupw">⚠ 表に別の数字が入っていて、上書きされるセル（${r.conflicts.length}件）<br>${r.conflicts.slice(0,30).map(esc).join('<br>')}${r.conflicts.length>30?'<br>…':''}</div>`:''}
+      ${r.unmatched.length?`<div class="dupw">表に列が無い店舗：${r.unmatched.map(esc).join('・')}（この店舗分は出力されません）</div>`:''}
+      <button class="btn" id="sc-copy">コピー</button>
+      <textarea id="sc-text" readonly style="min-height:90px;margin-top:8px;font-size:12px">${esc(r.text)}</textarea>
+      <button class="btn sub" data-close>閉じる</button></div>`;
+    $('#sc-mode').onclick=e=>{const b=e.target.closest('[data-o]');if(b)draw(b.dataset.o)};
+    $('#sc-copy').onclick=async()=>{try{await navigator.clipboard.writeText(r.text);toast('コピーしました。'+r.cell+' に貼り付けてください')}
+      catch(x){const t=$('#sc-text');t.focus();t.select();document.execCommand&&document.execCommand('copy');toast('コピーしました')}};
+  };
+  draw(isAdmin()?'':me.store);
+}
 function renderAll(){renderInstall();renderQR();renderSheet();renderAdmin();renderPF();renderEvalStatic();renderList();renderEnd();renderCheck();renderSettings()}
 
 function bind(){
@@ -3508,6 +3609,9 @@ function bind(){
     form.scores[k]=form.scores[k]===v?0:v;renderItemsForm();
   });
   $$('[data-step]').forEach(b=>b.onclick=()=>{const i=$('#e-units');i.value=Math.max(0,(+i.value||0)+ +b.dataset.step)});
+  $('#e-kbunits').addEventListener('click',e=>{const b=e.target.closest('[data-kstep]');if(!b)return;const k=b.dataset.kb;
+    form.unitsBy[k]=Math.max(0,(+form.unitsBy[k]||0)+ +b.dataset.kstep);$(`[data-kbin="${CSS.escape(k)}"]`).value=form.unitsBy[k];syncUnitSum()});
+  $('#e-kbunits').addEventListener('input',e=>{const k=e.target.dataset.kbin;if(k==null)return;form.unitsBy[k]=Math.max(0,+e.target.value||0);syncUnitSum()});
   $('#e-mid').addEventListener('change',async()=>{
     const next=$('#e-mid').value;
     if(isDirty()){
@@ -3545,6 +3649,7 @@ function bind(){
     if(!await ask(`${ids.length}機種を集計に戻しますか？`))return;
     selRestore.clear();setEnded(ids,false);toast(`${ids.length}機種を戻しました`)};
   $('#l-csv').onclick=exportCSV;
+  $('#l-sheetcopy').onclick=openSheetCopy;
 
   $('#c-filter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;checkFilter=b.dataset.f;renderCheck()});
   $('#c-q').oninput=renderCheck;
