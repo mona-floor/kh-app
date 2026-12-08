@@ -242,7 +242,6 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
   <div class="seg" id="l-filter"><button data-f="" class="on">全て</button><button data-f="miss">未記入店舗あり</button></div>
   <div class="endbar adm"><span id="l-selcnt">0件選択</span><button class="btn sm red" id="l-endexec" disabled>終了へ移動（実行）</button></div>
   <div id="l-out"></div>
-  <button class="btn" id="l-sheetcopy">📋 案件一覧（スプシ）用に台数をコピー</button>
   <button class="btn sub" id="l-csv">CSV出力</button>
 </section>
 
@@ -3042,6 +3041,7 @@ function saveEval(){
   evals[store]=(evals[store]||[]).filter(x=>x.mid!==m.id&&x.mid!==oldMid).concat([Object.assign({_local:1},rec)]);
   pending.push({type:'eval',name:m.name,rec,oldMid});savePending();cacheAll();
   toast(editMid?'修正しました':'保存しました');clearForm();renderAll();loadAll();
+  promptSheetInput(rec,m);
 }
 async function deleteEval(mid){
   const nm=mLabel(getM(mid));
@@ -3565,6 +3565,62 @@ async function openSheetCopy(){
   };
   draw(isAdmin()?'':me.store);
 }
+/* ---------- 保存後：案件一覧の該当セルを開く ---------- */
+const DEF_SHEET_VIEW='https://docs.google.com/spreadsheets/d/1uMGCo0qTOlMDOPYH6cJZJ1xVBhhWb667/edit';
+let sheetRawCache=null,sheetRawAt=0;
+async function getSheetRawCached(){
+  if(sheetRawCache&&Date.now()-sheetRawAt<3*60*1000)return sheetRawCache;
+  sheetRawCache=await fetchSheetRaw();sheetRawAt=Date.now();return sheetRawCache;
+}
+function locateCells(raw,mid,sid){   // その機種・その店舗のセル（本体／パネル…の行ごと）
+  const m0=String(raw).match(/^##start=(\d+)/);const start=m0?+m0[1]:null;
+  const rows=parseTSV(String(raw).replace(/^##[^\n]*\n/,''));
+  const head=rows[0]||[];
+  const nameCol=head.findIndex(c=>/機種名/.test(c)),kbCol=head.findIndex(c=>/本体|パネル|リユース|区分/.test(c));
+  if(nameCol<0)throw new Error('「機種名」の列が見つかりません');
+  let sr=-1,col=null;
+  for(let i=0;i<Math.min(rows.length,6);i++){rows[i].forEach((c,j)=>{const k=stKey(c);const n=stKey(storeName(sid));if(col==null&&k&&(n===k||n.startsWith(k)||k.startsWith(n))){col=j;sr=i}})}
+  if(col==null)throw new Error('表に「'+storeName(sid)+'」の列が見つかりません');
+  const out=[];let inM=false;
+  for(let i=sr+1;i<rows.length;i++){
+    const nm=(rows[i][nameCol]||'').trim();
+    if(nm){if(inM)break;const f=findMachine(nm);inM=!!(f&&f.id===mid)}
+    if(!inM)continue;
+    out.push({row:start!=null?start+i:null,kb:kbCol>=0?(rows[i][kbCol]||'').trim():'',old:(rows[i][col]||'').trim()});
+  }
+  if(!out.length)throw new Error('表にこの機種の行が見つかりません');
+  if(out[0].row==null)throw new Error('行番号が分かりません（GASを新しい版に更新してください）');
+  return {col:colName(col),cells:out};
+}
+async function promptSheetInput(rec,m){
+  const url0=(config.sheetViewUrl||DEF_SHEET_VIEW).replace(/#.*$/,'');
+  // 書き込む値（本体／パネル…ごと）
+  const val=(kb,i)=>{let n;if(rec.unitsBy&&kb)n=+rec.unitsBy[kb]||0;else n=i===0?(+rec.units||0):0;return n>0?String(n):'-'};
+  let loc=null,err='';
+  try{loc=locateCells(await getSheetRawCached(),m.id,rec.store)}catch(e){err=e.message}
+  const lines=loc?loc.cells.map((c,i)=>({cell:loc.col+c.row,kb:c.kb,v:val(c.kb,i),old:c.old})):[];
+  const text=lines.map(l=>l.v).join('\n')||String(rec.units||0);
+  const range=lines.length?(lines.length>1?lines[0].cell+':'+lines[lines.length-1].cell:lines[0].cell):'';
+  const url=url0+(range?'#range='+range:'');
+  askSheet(m,lines,err,()=>{                       // タップの直後に実行（スマホで開くのを止められないように）
+    try{navigator.clipboard.writeText(text).catch(()=>{})}catch(e){}
+    window.open(url,'_blank','noopener');
+  });
+}
+function askSheet(m,lines,err,onYes){
+  return new Promise(res=>{
+    $('#ask-msg').innerHTML=`<b>案件一覧（スプシ）に入力しますか？</b>
+      <div style="margin-top:8px;font-size:15px">${esc(mLabel(m))}／${esc(storeName(me.store))}</div>
+      ${lines.length?`<table style="margin-top:6px"><tr><th>セル</th><th>区分</th><th>入れる値</th><th>今の値</th></tr>${lines.map(l=>`<tr><td><b>${esc(l.cell)}</b></td><td>${esc(l.kb)}</td><td><b style="color:var(--primary);font-size:18px">${esc(l.v)}</b></td><td>${esc(l.old||'')}</td></tr>`).join('')}</table>
+      <div class="muted" style="margin-top:6px">「はい」で値をコピーして、${esc(lines[0].cell)} を選んだ状態でスプシを開きます。そのまま貼り付けてください。</div>`
+      :`<div class="dupw" style="margin-top:8px">セルの位置が分かりませんでした：${esc(err)}<br>スプシだけ開きます。</div>`}`;
+    $('#ask-msg').style.whiteSpace='normal';
+    $('#ask-yes').textContent='はい（開く）';$('#ask-no').textContent='いいえ';
+    $('#ask').classList.add('on');
+    const done=v=>{$('#ask').classList.remove('on');$('#ask-msg').style.whiteSpace='';$('#ask-yes').textContent='OK';$('#ask-no').textContent='キャンセル';$('#ask-yes').onclick=$('#ask-no').onclick=null;res(v)};
+    $('#ask-yes').onclick=()=>{onYes();done(true)};$('#ask-no').onclick=()=>done(false);
+  });
+}
 function renderAll(){renderInstall();renderQR();renderSheet();renderAdmin();renderPF();renderEvalStatic();renderList();renderEnd();renderCheck();renderSettings()}
 
 function bind(){
@@ -3649,7 +3705,6 @@ function bind(){
     if(!await ask(`${ids.length}機種を集計に戻しますか？`))return;
     selRestore.clear();setEnded(ids,false);toast(`${ids.length}機種を戻しました`)};
   $('#l-csv').onclick=exportCSV;
-  $('#l-sheetcopy').onclick=openSheetCopy;
 
   $('#c-filter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;checkFilter=b.dataset.f;renderCheck()});
   $('#c-q').oninput=renderCheck;
