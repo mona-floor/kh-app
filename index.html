@@ -78,6 +78,10 @@ body.nonadmin:not(.showadmin) #admin-card,body.nonadmin .adm,body.nonadmin [data
 .kbu{display:flex;align-items:center;gap:8px;margin-top:6px}
 .kbu .kn{flex:none;width:4.5em;font-size:15px}
 .kbu .stepper{flex:1}
+.item.wk{flex-wrap:wrap;gap:6px}
+.wkbtns{display:flex;gap:6px}
+.wkbtns button{border:2px solid var(--in-bd);background:var(--card);color:var(--text);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:800}
+.wkbtns button.on{background:var(--primary);border-color:var(--primary);color:var(--primary-text)}
 .evgo{display:block;width:100%;margin-top:10px}
 .others{margin-top:8px;background:var(--cell);border-radius:10px;padding:8px 10px;font-size:13px}
 .others div{margin-top:3px}
@@ -158,6 +162,7 @@ h3{font-size:16px;margin:4px 0 8px;font-weight:800}
 .sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px;margin-top:9px}
 .sg div{background:var(--cell);border-radius:10px;padding:7px 4px;text-align:center;font-size:13px}
 .sg div b{display:block;font-size:18px;font-weight:800}
+.sg i.wkb{display:block;font-style:normal;font-size:11px;margin-top:2px;background:var(--info-bg);color:var(--info-tx);border-radius:6px}
 .sg i.kr{display:block;font-style:normal;font-size:11px;margin-top:2px;background:var(--warn-bg);color:var(--warn-tx);border-radius:6px}
 .sg div.none{color:var(--muted);background:transparent;border:2px dashed var(--line)}
 .sg div.none b{color:var(--danger);font-size:13px}
@@ -2945,13 +2950,16 @@ function renderEvalStatic(){
   sel.value=act.some(m=>m.id===cur)?cur:'';
   renderItemsForm();renderMine();
 }
+const WEEKS=['1〜4週','5〜9週','10週以上'];
 function renderItemsForm(){
   const M=SMX();form.sm=M;
+  const wkRow=`<div class="item wk"><span class="nm">貢献週予測</span><span class="wkbtns">${WEEKS.map(w=>`<button data-wk="${w}" class="${form.weeks===w?'on':''}">${w}</button>`).join('')}</span></div>`;
+  const hasInt=config.items.some(it=>/直感/.test(it.n));
   $('#e-items').innerHTML=config.items.length?config.items.map(it=>{
     const v=form.scores[it.k]||0;
     return `<div class="item${M>5?' wide':''}"><span class="nm">${esc(it.n)}${M>5?` <b class="sv">${v||'−'}</b>`:''}</span><span class="stars" data-k="${it.k}" style="--ss:${M>5?'min(30px,calc((min(100vw,640px) - 84px) / '+M+' / 1.25))':'32px'}">${
-      Array.from({length:M},(_,j)=>j+1).map(i=>`<span data-v="${i}" class="${i<=v?'on':''}">${i<=v?'★':'☆'}</span>`).join('')}</span></div>`;
-  }).join(''):'<p class="muted">評価項目がありません（設定タブで追加）</p>';
+      Array.from({length:M},(_,j)=>j+1).map(i=>`<span data-v="${i}" class="${i<=v?'on':''}">${i<=v?'★':'☆'}</span>`).join('')}</span></div>${/直感/.test(it.n)?wkRow:''}`;
+  }).join('')+(hasInt?'':wkRow):'<p class="muted">評価項目がありません（設定タブで追加）</p>'+wkRow;
   const t=recTotal(form);
   $('#e-total').innerHTML=t==null?'総合 −':`総合 <span class="st">${starStr(t)}</span> ${t.toFixed(1)}<span class="muted"> / ${M}</span>`;
   $('#e-kireki').classList.toggle('on',!!form.kireki);$('#e-kirekist').textContent=form.kireki?'機歴で見る':'見ない';
@@ -2960,7 +2968,7 @@ function renderItemsForm(){
   else ed.style.display='none';
 }
 let baseSnap='',curMid='';
-function snap(){return JSON.stringify({s:Object.entries(form.scores).filter(([k,v])=>v>0).sort(),u:+$('#e-units').value||0,ub:form.unitsBy||null,c:$('#e-comment').value.trim(),k:!!form.kireki})}
+function snap(){return JSON.stringify({s:Object.entries(form.scores).filter(([k,v])=>v>0).sort(),u:+$('#e-units').value||0,ub:form.unitsBy||null,w:form.weeks||'',c:$('#e-comment').value.trim(),k:!!form.kireki})}
 function setBase(){baseSnap=snap();curMid=$('#e-mid').value}
 const isDirty=()=>snap()!==baseSnap;
 async function confirmDiscard(){   // 保存していない入力がある時だけ確認
@@ -2982,7 +2990,7 @@ function syncUnitSum(){
   $('#e-units').value=t;$('#e-unitsum').textContent=`（合計 ${t}台）`;
 }
 function loadRecord(r){
-  form={scores:Object.assign({},r.scores),kireki:!!r.kireki};editMid=r.mid;
+  form={scores:Object.assign({},r.scores),kireki:!!r.kireki,weeks:r.weeks||''};editMid=r.mid;
   if(r.sm&&r.sm!==SMX())Object.keys(form.scores).forEach(k=>{form.scores[k]=Math.round(form.scores[k]*SMX()/r.sm)});
   $('#e-units').value=r.units||0;$('#e-comment').value=r.comment||'';
   const kb=kbList(getM(r.mid));
@@ -2994,7 +3002,7 @@ function othersBlock(m){
   const o=config.stores.filter(s=>s.id!==me.store&&r.by[s.id]);
   if(!o.length)return '';
   return `<div class="others"><b>他店の評価</b>${o.map(s=>{const x=r.by[s.id];
-    return `<div><b>${esc(s.name)}</b> ${fmt(recTotal(x))}・${x.units||0}台${x.kireki?'・機歴':''}${x.comment?'<br>'+esc(x.comment):''}</div>`}).join('')}</div>`;
+    return `<div><b>${esc(s.name)}</b> ${fmt(recTotal(x))}・${x.units||0}台${x.weeks?'・'+esc(x.weeks):''}${x.kireki?'・機歴':''}${x.comment?'<br>'+esc(x.comment):''}</div>`}).join('')}</div>`;
 }
 function onNameChange(){
   const m=getM($('#e-mid').value);
@@ -3023,7 +3031,7 @@ function renderMine(){
     const m=getM(r.mid);const t=recTotal(r);
     return `<div class="card"><div class="mc top" style="display:flex;justify-content:space-between"><span class="name jl" data-jump="${esc(r.mid)}">${esc(m?mLabel(m):r.name)}</span><span class="score"><span class="st">${starStr(t)}</span> ${fmt(t)}</span></div>
       <div style="font-size:13px;margin-top:2px;display:flex;justify-content:space-between;gap:8px"><span>販売台数 <b>${m&&m.sales?Number(m.sales).toLocaleString()+'台':'未入力'}</b></span>${m&&m.maker?`<span class="mk2">${esc(m.maker)}</span>`:''}</div>
-      <div style="font-size:15px">自店希望台数 <b style="font-size:20px;color:var(--primary)">${r.units||0}</b>台${r.unitsBy?`<span class="muted">（${Object.entries(r.unitsBy).map(([k,v])=>esc(k)+v).join('・')}）</span>`:''}${r.kireki?' <span class="badge warn">機歴</span>':''}${r._local?'　<b style="color:#dc2626;font-size:13px">未送信</b>':''}</div>
+      <div style="font-size:15px">自店希望台数 <b style="font-size:20px;color:var(--primary)">${r.units||0}</b>台${r.unitsBy?`<span class="muted">（${Object.entries(r.unitsBy).map(([k,v])=>esc(k)+v).join('・')}）</span>`:''}${r.weeks?` <span class="badge">貢献 ${esc(r.weeks)}</span>`:''}${r.kireki?' <span class="badge warn">機歴</span>':''}${r._local?'　<b style="color:#dc2626;font-size:13px">未送信</b>':''}</div>
       ${r.comment?`<div class="muted" style="white-space:pre-wrap">${esc(r.comment)}</div>`:''}
       <div class="acts"><button class="btn sm sub" data-jump="${esc(r.mid)}">集計で見る ›</button><button class="btn sm sub" data-edit="${esc(r.mid)}">修正</button><button class="btn sm sub" data-del="${esc(r.mid)}" style="color:#b91c1c">削除</button></div></div>`;
   }).join(''):'<p class="muted">まだ評価がありません。</p>';
@@ -3036,7 +3044,7 @@ function saveEval(){
   if(!Object.values(form.scores).some(v=>v>0))return toast('星を1つ以上つけてください');
   if(form.unitsBy)syncUnitSum();
   const rec={mid:m.id,name:m.name,store,units:+$('#e-units').value||0,unitsBy:form.unitsBy?Object.assign({},form.unitsBy):undefined,
-    scores:Object.assign({},form.scores),sm:SMX(),kireki:!!form.kireki,comment:$('#e-comment').value.trim(),at:new Date().toISOString()};
+    scores:Object.assign({},form.scores),sm:SMX(),kireki:!!form.kireki,weeks:form.weeks||'',comment:$('#e-comment').value.trim(),at:new Date().toISOString()};
   const oldMid=editMid&&editMid!==m.id?editMid:null;   // 機種名を付け替えた場合は旧記録を消す
   evals[store]=(evals[store]||[]).filter(x=>x.mid!==m.id&&x.mid!==oldMid).concat([Object.assign({_local:1},rec)]);
   pending.push({type:'eval',name:m.name,rec,oldMid});savePending();cacheAll();
@@ -3055,7 +3063,7 @@ async function deleteEval(mid){
 /* ---------- 集計タブ ---------- */
 function storeGrid(row){
   return `<div class="sg">${config.stores.map(s=>{const r=row.by[s.id];
-    return r?`<div><span>${esc(s.name)}</span><b>${fmt(recTotal(r))}</b>${r.units||0}台${r.kireki?'<i class="kr">機歴</i>':''}</div>`
+    return r?`<div><span>${esc(s.name)}</span><b>${fmt(recTotal(r))}</b>${r.units||0}台${r.weeks?`<i class="wkb">${esc(r.weeks)}</i>`:''}${r.kireki?'<i class="kr">機歴</i>':''}</div>`
             :`<div class="none"><span>${esc(s.name)}</span><b>未評価</b>−</div>`}).join('')}</div>`;
 }
 function cmtBlock(r){
@@ -3128,6 +3136,7 @@ function openDetail(mid){
     <div class="card" style="overflow-x:auto"><h3>項目別</h3><table><tr><th>項目</th>${config.stores.map(s=>`<th>${esc(s.name)}</th>`).join('')}<th>平均</th></tr>
       <tr><td><b>総合</b></td>${config.stores.map(s=>`<td><b>${r.by[s.id]?fmt(recTotal(r.by[s.id])):'−'}</b></td>`).join('')}<td><b>${fmt(r.overall)}</b></td></tr>
       <tr><td>台数</td>${config.stores.map(s=>`<td>${r.by[s.id]?(r.by[s.id].units||0):'−'}</td>`).join('')}<td>${r.unitSum}</td></tr>
+      <tr><td>貢献週予測</td>${config.stores.map(s=>`<td>${r.by[s.id]?esc(r.by[s.id].weeks||'−'):''}</td>`).join('')}<td></td></tr>
       <tr><td>機歴</td>${config.stores.map(s=>`<td>${r.by[s.id]?(r.by[s.id].kireki?'✔':'−'):''}</td>`).join('')}<td>${r.recs.filter(x=>x.kireki).length}店</td></tr>
       ${config.items.map(it=>`<tr><td>${esc(it.n)}</td>${config.stores.map(s=>`<td>${r.by[s.id]?fmt(sc(r.by[s.id],it.k)):'−'}</td>`).join('')}<td>${fmt(r.avg[it.k])}</td></tr>`).join('')}
     </table></div>
@@ -3139,11 +3148,11 @@ function openDetail(mid){
 function exportCSV(){
   const rows=sortMachines(machines).map(aggRow);
   const head=['状態','機種名','メーカー','種別','導入開始日','販売台数','評価店数','未記入店舗','総合平均','台数計',
-    ...config.stores.flatMap(s=>[s.name+'_総合',s.name+'_台数',s.name+'_機歴']),...config.items.map(i=>i.n+'_平均')];
+    ...config.stores.flatMap(s=>[s.name+'_総合',s.name+'_台数',s.name+'_貢献週',s.name+'_機歴']),...config.items.map(i=>i.n+'_平均')];
   const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const lines=[head.map(q).join(',')].concat(rows.map(r=>[r.m.ended?'終了':'評価中',r.m.name,r.m.maker,r.m.type,r.m.date,r.m.sales,
     r.recs.length,r.missing.map(s=>s.name).join('・'),r.overall?.toFixed(2),r.unitSum,
-    ...config.stores.flatMap(s=>r.by[s.id]?[recTotal(r.by[s.id])?.toFixed(2),r.by[s.id].units||0,r.by[s.id].kireki?'機歴':'']:['','','']),
+    ...config.stores.flatMap(s=>r.by[s.id]?[recTotal(r.by[s.id])?.toFixed(2),r.by[s.id].units||0,r.by[s.id].weeks||'',r.by[s.id].kireki?'機歴':'']:['','','','']),
     ...config.items.map(i=>r.avg[i.k]?.toFixed(2))].map(q).join(',')));
   const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -3660,6 +3669,7 @@ function bind(){
   $('#backbtn').onclick=()=>navBack();
   $('#pf').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;pFilter=b.dataset.p;ls.set('pf',pFilter);renderAll();window.scrollTo(0,0)});
   $('#e-items').addEventListener('click',e=>{
+    const w=e.target.closest('[data-wk]');if(w){form.weeks=form.weeks===w.dataset.wk?'':w.dataset.wk;renderItemsForm();return}
     const s=e.target.closest('[data-v]');if(!s)return;
     const k=s.parentElement.dataset.k,v=+s.dataset.v;
     form.scores[k]=form.scores[k]===v?0:v;renderItemsForm();
