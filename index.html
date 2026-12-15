@@ -330,11 +330,11 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
     <h3>スプレッドシート連携（新機種の自動取り込み）</h3>
     <label>GASのウェブアプリURL</label><input id="sh-url" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec">
     <label>合言葉（GASのKEYと同じ）</label><input id="sh-key" type="password" autocapitalize="off" autocomplete="off">
-    <div class="tgl" id="sh-auto"><span>アプリを開いたとき自動で取り込む</span><b id="sh-autost">OFF</b></div>
+    <div class="tgl" id="sh-auto"><span>自動で取り込む（機種名が入ったらすぐ）</span><b id="sh-autost">OFF</b></div>
     <button class="btn" id="sh-save">保存</button>
     <button class="btn sub" id="sh-run">今すぐ取り込む</button>
     <div id="sh-state" class="muted" style="margin-top:6px"></div>
-    <p class="muted">新しい機種名は追加、既にある機種は空欄の項目だけ補います（アプリで直した内容は上書きしません）。自動取り込みは管理者の端末だけで動きます。</p>
+    <p class="muted">表に機種名が入った時点で新機種として追加します。メーカー・導入月・販売台数などは、表で入力・変更された時に反映します（アプリで直した項目は、表の同じ項目が変わるまでそのまま）。自動取り込みは全端末で動きます（開いた時・アプリに戻った時・開いている間は2分ごと）。アプリで削除した機種は、表に残っていても作り直しません。</p>
   </div>
   <div class="card adm" style="margin-top:12px">
     <h3>GitHub接続</h3>
@@ -2842,7 +2842,13 @@ async function updateJSON(path,fn,msg,def){
 }
 
 /* ---------- 同期 ---------- */
-async function flush(){
+let flushing=null;
+function flush(){                    // 同時に2つ動くと同じ操作を二重に送る／取りこぼすので1本にまとめる
+  if(flushing)return flushing;
+  flushing=flushCore().finally(()=>{flushing=null});
+  return flushing;
+}
+async function flushCore(){
   if(!ready()||!pending.length)return;
   while(pending.length){
     const op=pending[0];
@@ -2864,6 +2870,20 @@ async function flush(){
         op.list.forEach(m=>{const i=list.findIndex(x=>x.id===m.id||key(x.name)===key(m.name));if(i>=0)list[i]=Object.assign(list[i],m,{id:list[i].id});else list.push(m)});
         return list;
       },'',[]);
+    }else if(op.type==='msheet'){      // 表からの取り込み：変わった項目だけ反映（他端末の変更を消さない）
+      await updateJSON('machines.json',list=>{
+        op.list.forEach(o=>{
+          const k=key(o.m?o.m.name:o.name),i=list.findIndex(x=>x.id===(o.m?o.m.id:o.id)||key(x.name)===k);
+          if(o.m){
+            if(i<0){list.push(o.m);return}
+            const x=list[i];                                   // 他の端末が先に登録済み → 表の変わった項目だけ反映
+            const set=sheetDiff(x,o.m.sh,o.m,o.m.type);
+            if(Object.keys(set).length)set.updatedAt=o.m.updatedAt;
+            Object.assign(x,set,{sh:o.m.sh});
+          }else if(i>=0)Object.assign(list[i],o.set,{sh:o.sh});   // 削除済みなら何もしない
+        });
+        return list;
+      },'',[]);
     }else if(op.type==='mdel'){
       await updateJSON('machines.json',list=>list.filter(x=>x.id!==op.id),`機種削除: ${op.name}`,[]);
     }else if(op.type==='config'){
@@ -2872,6 +2892,7 @@ async function flush(){
     pending.shift();savePending();
   }
 }
+let lastLoad=0;
 async function loadAll(){            // 同期ボタンを回しながら同期（最低0.7秒は回す）
   const btn=$('#reload'),t0=Date.now();
   btn.classList.add('busy');$('#reload .tx').textContent='同期中';
@@ -2904,7 +2925,8 @@ async function loadAllCore(){
       }));
     }
     evals=ev;cacheAll();
-    if(config.sheetAuto&&isAdmin()&&Date.now()-ls.get('sheetAt',0)>10*60*1000)setTimeout(()=>syncSheet(false),0);
+    lastLoad=Date.now();
+    if(sheetDue())setTimeout(()=>syncSheet(false),0);
     const d=new Date();setSync(`同期 ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`);
   }catch(e){
     setSync(`未同期（${e.message}）${pending.length?' 未送信'+pending.length+'件':''}`);
@@ -3276,7 +3298,12 @@ async function deleteMachine(id){
   if(!await ask(`「${mLabel(m)}」を削除しますか？${n?`\n（${n}店の評価があります。評価データは残りますが一覧から消えます）`:''}`))return;
   if(editMid===id)clearForm();
   machines=machines.filter(x=>x.id!==id);
-  pending.push({type:'mdel',id,name:m.name});savePending();cacheAll();
+  pending.push({type:'mdel',id,name:m.name});
+  if(config.sheetUrl){                               // 表に残っていても自動取り込みで作り直さない
+    const sk=[...new Set([...(config.sheetSkip||[]),key(m.name)])];config.sheetSkip=sk;
+    pending.push({type:'config',data:{sheetSkip:sk}});
+  }
+  savePending();cacheAll();
   closeModal();toast('削除しました');renderAll();loadAll();
 }
 /* ---------- 重複・類似チェック（PとeでスペックだけちがうものBなど） ---------- */
@@ -3431,32 +3458,78 @@ function renderAdmin(){
   $('#a-out').style.display=set&&a?'':'none';
   $('#a-pin').style.display=set&&a?'none':'';
 }
-/* ---------- スプレッドシート連携 ---------- */
+/* ---------- スプレッドシート連携 ----------
+   機種名が表に入った時点で新機種として登録する。
+   メーカー・導入月・販売台数などは、表で入力・変更されたときに追従する。
+   m.sh＝前回見た表の値。表の値が前回から変わった項目だけ上書きするので、
+   アプリで直した項目は、表の同じ項目が変わるまで残る。 */
+const SH_FIELDS=['maker','date','senno','sales','salesNote','kubun'];
+const SH_MIN_MS=60*1000;          // 自動取り込みの最短間隔
+const SH_POLL_MS=2*60*1000;       // アプリを開いている間の取り込み間隔
+const sheetMid=name=>{let h=2166136261;for(const ch of key(name)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return 'ms'+(h>>>0).toString(36)};  // 同じ機種名なら全端末で同じID（二重登録防止）
+const isHeadName=n=>/^機種名?$/.test(String(n||'').normalize('NFKC').replace(/\s/g,''));
+const shStr=v=>v==null?'':String(v);
 let shBusy=false;
+function sheetDiff(ex,sv,vals,type){        // 表の値のうち、この機種に反映すべき項目
+  const old=ex.sh,set={};
+  const untouched=!old&&ex.createdBy==='sheet'&&!ex.updatedBy;  // 表から作ってアプリで触っていない機種
+  SH_FIELDS.forEach(f=>{
+    const v=sv[f];if(v==='')return;                          // 表が空欄の時はアプリの値を消さない
+    const cur=shStr(ex[f]);if(cur===v)return;
+    if(cur===''||untouched||(old&&shStr(old[f])!==v))set[f]=vals[f];
+  });
+  if(!ex.type&&type)set.type=type;
+  return set;
+}
+function planSheet(rows){
+  const now=new Date().toISOString(),ops=[],skip=new Set(config.sheetSkip||[]);
+  let nNew=0,nUpd=0;
+  const byKey=new Map();
+  rows.forEach(p=>{if(p.name&&!isHeadName(p.name))byKey.set(key(p.name),p)});   // 表の中の同名は後の行を優先
+  byKey.forEach((p,k)=>{
+    const sv={};SH_FIELDS.forEach(f=>sv[f]=shStr(p[f]));
+    const ex=findMachine(p.name);
+    if(!ex){
+      if(skip.has(k))return;                                   // アプリで削除した機種は作り直さない
+      const m={id:sheetMid(p.name),at:now,createdBy:'sheet',updatedAt:now,name:norm(p.name),type:p.type||''};
+      SH_FIELDS.forEach(f=>{if(sv[f]!=='')m[f]=p[f]});
+      m.sh=sv;machines.push(m);ops.push({m:clone(m)});nNew++;return;
+    }
+    const old=ex.sh,set=sheetDiff(ex,sv,p,p.type);
+    const shChanged=!old||SH_FIELDS.some(f=>shStr(old[f])!==sv[f]);
+    if(!Object.keys(set).length&&!shChanged)return;
+    if(Object.keys(set).length){set.updatedAt=now;nUpd++}
+    Object.assign(ex,set,{sh:sv});
+    ops.push({id:ex.id,name:ex.name,set,sh:sv});
+  });
+  return {ops,nNew,nUpd};
+}
+async function fetchSheetTsv(fresh){
+  const u=config.sheetUrl+(config.sheetUrl.includes('?')?'&':'?')+(fresh?'nocache=1&':'')+'key='+encodeURIComponent(config.sheetKey||'');
+  const r=await fetch(u,{redirect:'follow',cache:'no-store'});
+  const t=await r.text();
+  if(!r.ok||t.trim()==='NG')throw new Error(t.trim()==='NG'?'合言葉が違います':'取得失敗 '+r.status);
+  return t;
+}
+function sheetReady(){return !!(config.sheetUrl&&ready()&&(!cryptOn||cryptKey))}
+function sheetDue(){return config.sheetAuto&&sheetReady()&&!document.hidden&&Date.now()-ls.get('sheetAt',0)>SH_MIN_MS}
 async function syncSheet(manual){
-  if(shBusy||!isAdmin()||!config.sheetUrl)return;
+  if(shBusy||!config.sheetUrl)return;
+  if(manual&&!isAdmin())return;
   shBusy=true;
+  ls.set('sheetAt',Date.now());                      // 失敗しても次は1分あける
   try{
-    const u=config.sheetUrl+(config.sheetUrl.includes('?')?'&':'?')+'key='+encodeURIComponent(config.sheetKey||'');
-    const r=await fetch(u,{redirect:'follow',cache:'no-store'});
-    const t=await r.text();
-    if(!r.ok||t.trim()==='NG')throw new Error(t.trim()==='NG'?'合言葉が違います':'取得失敗 '+r.status);
-    const rows=parseImport(t);
+    const rows=parseImport(await fetchSheetTsv(manual));
     if(!rows.length)throw new Error('機種名の列が見つかりません');
-    const now=new Date().toISOString(),list=[];let nNew=0,nUpd=0;
-    rows.forEach(p=>{
-      const ex=findMachine(p.name);
-      if(!ex){const m=Object.assign({id:uid('m'),at:now,createdBy:'sheet',updatedAt:now},p);machines.push(m);list.push(m);nNew++;return}
-      const add={};for(const[k,v] of Object.entries(p))if(v!==''&&(ex[k]==null||ex[k]===''))add[k]=v;   // 空欄だけ補完
-      if(Object.keys(add).length){Object.assign(ex,add,{updatedAt:now});list.push(clone(ex));nUpd++}
-    });
-    ls.set('sheetAt',Date.now());
-    if(list.length){pending.push({type:'mbulk',list});savePending();cacheAll()}
-    const msg=nNew||nUpd?`表から 新機種${nNew}件・補完${nUpd}件`:'表に新しい機種はありません';
-    $('#sh-state').textContent=msg+'（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）';
-    if(manual||nNew)toast(msg);
-    if(list.length){renderAll();await flush().catch(()=>{})}
-  }catch(e){$('#sh-state').textContent='取り込み失敗：'+e.message;if(manual)toast('取り込み失敗：'+e.message)}
+    const {ops,nNew,nUpd}=planSheet(rows);
+    const msg=nNew||nUpd?`表から 新機種${nNew}件・更新${nUpd}件`:'表に新しい機種・変更はありません';
+    const st=$('#sh-state');if(st)st.textContent=msg+'（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）';
+    if(manual||nNew||nUpd)toast(msg);
+    if(ops.length){
+      pending.push({type:'msheet',list:ops});savePending();cacheAll();renderAll();
+      if(ready()){await flush().catch(()=>{});const m=await getJSON('machines.json').catch(()=>null);if(m){machines=m;cacheAll();renderAll()}}
+    }
+  }catch(e){const st=$('#sh-state');if(st)st.textContent='取り込み失敗：'+e.message;if(manual)toast('取り込み失敗：'+e.message)}
   finally{shBusy=false}
 }
 function renderSheet(){
@@ -3824,7 +3897,11 @@ function bind(){
     try{await navigator.clipboard.writeText(url);toast('コピーしました')}catch(e){openModal(`<div class="card"><h3>長押しでコピー</h3><textarea readonly style="min-height:120px">${esc(url)}</textarea><button class="btn sub" data-close>閉じる</button></div>`)}
   };
   $('#s-flush').onclick=loadAll;
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pending.length)loadAll()});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)return;
+    if(pending.length||(Date.now()-lastLoad>SH_MIN_MS&&(!cryptOn||cryptKey)))loadAll();   // アプリに戻ったら最新にする（表の取り込みも）
+  });
+  setInterval(()=>{if(sheetDue())syncSheet(false)},SH_POLL_MS);   // 開いている間は2分ごとに表を確認
 }
 
 async function readSetupHash(){
