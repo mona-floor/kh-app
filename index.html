@@ -2859,9 +2859,21 @@ async function flushCore(){
       },`評価: ${op.name} (${storeName(op.rec.store)})`,[]);
     }else if(op.type==='edel'){
       await updateJSON(`evals/${op.store}.json`,arr=>arr.filter(x=>x.mid!==op.mid),`評価削除: ${op.name} (${storeName(op.store)})`,[]);
+    }else if(op.type==='skipadd'||op.type==='skipdel'){
+      await updateJSON('config.json',c=>{const st=new Set(c.sheetSkip||[]);op.keys.forEach(k=>op.type==='skipadd'?st.add(k):st.delete(k));c.sheetSkip=[...st];return c},'',DEF_CONFIG);
+    }else if(op.type==='emerge'){     // 評価を別の機種へ付け替え（統合）
+      for(const sid of op.stores){
+        await updateJSON(`evals/${sid}.json`,arr=>{
+          const a=arr.find(x=>x.mid===op.from);if(!a)return undefined;
+          const b=arr.find(x=>x.mid===op.to);
+          if(b){if((a.at||'')>(b.at||''))Object.assign(b,a,{mid:op.to});arr=arr.filter(x=>x!==a)}
+          else a.mid=op.to;
+          return arr;
+        },'',[]);
+      }
     }else if(op.type==='machine'){
       await updateJSON('machines.json',list=>{
-        const i=list.findIndex(x=>x.id===op.m.id);
+        const i=list.findIndex(x=>x.id===op.m.id||(!list.some(y=>y.id===op.m.id)&&key(x.name)===key(op.m.name)));
         if(i>=0)list[i]=Object.assign(list[i],op.m);else list.push(op.m);
         return list;
       },`機種情報: ${op.m.name}`,[]);
@@ -2871,11 +2883,12 @@ async function flushCore(){
         return list;
       },'',[]);
     }else if(op.type==='msheet'){      // 表からの取り込み：変わった項目だけ反映（他端末の変更を消さない）
+      const rc=await getJSON('config.json').catch(()=>null);const skipR=new Set((rc&&rc.sheetSkip)||[]);
       await updateJSON('machines.json',list=>{
         op.list.forEach(o=>{
           const k=key(o.m?o.m.name:o.name),i=list.findIndex(x=>x.id===(o.m?o.m.id:o.id)||key(x.name)===k);
           if(o.m){
-            if(i<0){list.push(o.m);return}
+            if(i<0){if(!skipR.has(k))list.push(o.m);return}       // 他端末で削除済みの機種は作り直さない
             const x=list[i];                                   // 他の端末が先に登録済み → 表の変わった項目だけ反映
             const set=sheetDiff(x,o.m.sh,o.m,o.m.type);
             if(Object.keys(set).length)set.updatedAt=o.m.updatedAt;
@@ -2925,6 +2938,7 @@ async function loadAllCore(){
       }));
     }
     evals=ev;cacheAll();
+    const nd=dedupeExact();if(nd){toast(`重複していた機種${nd}件を統合しました`);flush().catch(()=>{})}
     lastLoad=Date.now();
     if(sheetDue())setTimeout(()=>syncSheet(false),0);
     const d=new Date();setSync(`同期 ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`);
@@ -3189,19 +3203,20 @@ function renderCheck(){
   let rows=active().map(aggRow).filter(r=>!q||key(r.m.name).includes(q));
   if(checkFilter==='miss')rows=rows.filter(r=>r.missing.length);
   if(checkFilter==='info')rows=rows.filter(r=>!r.m.sales&&!r.m.salesNote);
-  if(checkFilter==='dup')rows=rows.filter(r=>similarOf(r.m).length);
+  if(checkFilter==='dup')rows=rows.filter(r=>similarOf(r.m).length||r.m.gone);
   if(checkFilter==='nodate')rows=rows.filter(r=>!r.m.date);
   const byId=new Map(rows.map(r=>[r.m.id,r]));
   $('#c-out').innerHTML=rows.length?grouped(rows.map(r=>r.m)).map(({g,list})=>`<div class="gh ${g.c}">${g.lb}（${list.length}機種）</div>`+list.map((m,i)=>{const r=byId.get(m.id);const sg=simCls(list,i);return `<div class="card mc${sg}" data-medit="${esc(m.id)}">
     <div class="top"><span class="name">${esc(mLabel(m))}</span><span class="muted">${esc(m.type||'')}</span></div>
     <div class="row" style="margin-top:6px"><span style="flex:none;font-size:13px">販売台数</span>
       <input type="number" inputmode="numeric" data-sales="${esc(m.id)}" value="${esc(m.sales||'')}" placeholder="未入力" ${isAdmin()?'':'readonly'} style="padding:6px 8px;${m.sales?'':'border-color:#f59e0b;background:#fffbeb'}"><span style="flex:none;font-size:13px">台</span></div>
+    ${m.gone?`<div class="dupw">⚠ 案件一覧から消えた機種です（評価があるため残しています）。不要なら［削除］、名前が変わっただけなら［統合］</div>`:''}
     ${similarOf(m).length?`<div class="dupw">⚠ 類似機種：${similarOf(m).map(x=>esc(mLabel(x))).join('／')}</div>`:''}
     <div>${m.date?'':'<span class="badge warn">導入日 未入力</span>'}${m.maker?`<span class="badge">${esc(m.maker)}</span>`:''}${m.kubun?`<span class="badge">${esc(m.kubun)}</span>`:''}${m.senno?`<span class="badge">先納品 ${esc(m.senno)}</span>`:''}${m.salesNote?`<span class="badge">${esc(m.salesNote)}</span>`:''}</div>
     <div style="margin-top:6px;font-size:13px">${r.missing.length
       ?`<span style="color:var(--danger);font-weight:800">評価未記入 ${r.missing.length}店：</span>${r.missing.map(s=>`<span class="badge warn">${esc(s.name)}</span>`).join('')}`
       :'<span class="badge ok">全店評価済</span>'}</div>
-    <div class="acts"><button class="btn sm sub" data-medit="${esc(m.id)}">修正</button><button class="btn sm sub" data-mdel="${esc(m.id)}" style="color:#b91c1c">削除</button></div></div>`}).join('')).join(''):'<p class="muted">該当なし</p>';
+    <div class="acts"><button class="btn sm sub" data-medit="${esc(m.id)}">修正</button>${similarOf(m).length||m.gone?`<button class="btn sm sub adm" data-merge="${esc(m.id)}">統合</button>`:''}<button class="btn sm sub" data-mdel="${esc(m.id)}" style="color:#b91c1c">削除</button></div></div>`}).join('')).join(''):'<p class="muted">該当なし</p>';
 }
 /* ---------- 表からの一括取り込み ---------- */
 const COLS={maker:/メーカー/,date:/導入|日付|月/,senno:/先納/,sales:/販売/,name:/機種/,kubun:/本体|パネル|リユース|区分/};
@@ -3291,6 +3306,52 @@ function openImport(){
     };
   };
 }
+/* ---------- 重複の統合 ---------- */
+const evalCount=id=>Object.values(evals).filter(a=>(a||[]).some(r=>r.mid===id)).length;
+function mergeLocal(fromId,toId){            // 端末内のデータを統合（評価の付け替え・不足項目の補完）
+  const f=getM(fromId),t=getM(toId);if(!f||!t)return;
+  ['maker','date','senno','sales','salesNote','kubun','type','memo'].forEach(k=>{if((t[k]==null||t[k]==='')&&f[k]!=null&&f[k]!=='')t[k]=f[k]});
+  const stores=[];
+  Object.entries(evals).forEach(([sid,arr])=>{
+    const a=(arr||[]).find(x=>x.mid===fromId);if(!a)return;stores.push(sid);
+    const b=arr.find(x=>x.mid===toId);
+    if(b){if((a.at||'')>(b.at||''))Object.assign(b,a,{mid:toId});evals[sid]=arr.filter(x=>x!==a)}else a.mid=toId;
+  });
+  machines=machines.filter(x=>x.id!==fromId);
+  t.updatedAt=new Date().toISOString();
+  pending.push({type:'machine',m:clone(t)});
+  if(stores.length)pending.push({type:'emerge',from:fromId,to:toId,stores});
+  pending.push({type:'mdel',id:fromId,name:f.name});
+}
+function dedupeExact(){                       // 同じ機種名が2つ以上あれば1つにまとめる（管理者の端末で自動）
+  if(!isAdmin())return 0;
+  const groups=new Map();machines.forEach(m=>{const k=key(m.name);(groups.get(k)||groups.set(k,[]).get(k)).push(m)});
+  let n=0;
+  groups.forEach(g=>{
+    if(g.length<2)return;
+    g.sort((a,b)=>evalCount(b.id)-evalCount(a.id)||(/^ms/.test(b.id)-/^ms/.test(a.id))||(a.at||'').localeCompare(b.at||''));
+    g.slice(1).forEach(d=>{mergeLocal(d.id,g[0].id);n++});
+  });
+  if(n){savePending();cacheAll()}
+  return n;
+}
+async function openMerge(id){
+  if(!needAdmin())return;
+  const m=getM(id);if(!m)return;
+  const cand=machines.filter(x=>x.id!==id&&(isSimilar(x.name,m.name)||key(x.name)===key(m.name)));
+  openModal(`<div class="card"><h3>重複の統合</h3>
+    <p>「<b>${esc(mLabel(m))}</b>」（評価${evalCount(id)}店）を、下の機種にまとめて削除します。評価は統合先に移ります（同じ店の評価が両方にある時は新しい方を残します）。</p>
+    ${cand.length?cand.map(x=>`<button class="btn sub" data-mto="${esc(x.id)}" style="text-align:left">→ ${esc(mLabel(x))}${x.ended?'（終了）':''}　<span class="muted">評価${evalCount(x.id)}店</span></button>`).join(''):'<p class="muted">統合できる類似機種がありません</p>'}
+    <p class="muted" style="margin-top:10px">P／e違いなど別スペックとして両方残す場合は統合しないでください。</p>
+    <button class="btn sub" data-close>閉じる</button></div>`);
+  $('#sheet').onclick=async e=>{const b=e.target.closest('[data-mto]');if(!b)return;$('#sheet').onclick=null;
+    const to=getM(b.dataset.mto);
+    if(!await ask(`「${mLabel(m)}」を「${mLabel(to)}」に統合して削除しますか？`))return;
+    if(editMid===id)clearForm();
+    mergeLocal(id,to.id);
+    if(m.sh||m.createdBy==='sheet'){config.sheetSkip=[...new Set([...(config.sheetSkip||[]),key(m.name)])];pending.push({type:'skipadd',keys:[key(m.name)]})}  // 表にこの名前が残っていても作り直さない
+    savePending();cacheAll();closeModal();toast('統合しました');renderAll();loadAll();};
+}
 async function deleteMachine(id){
   if(!needAdmin())return;
   const m=getM(id);if(!m)return;
@@ -3300,8 +3361,8 @@ async function deleteMachine(id){
   machines=machines.filter(x=>x.id!==id);
   pending.push({type:'mdel',id,name:m.name});
   if(config.sheetUrl){                               // 表に残っていても自動取り込みで作り直さない
-    const sk=[...new Set([...(config.sheetSkip||[]),key(m.name)])];config.sheetSkip=sk;
-    pending.push({type:'config',data:{sheetSkip:sk}});
+    config.sheetSkip=[...new Set([...(config.sheetSkip||[]),key(m.name)])];
+    pending.push({type:'skipadd',keys:[key(m.name)]});
   }
   savePending();cacheAll();
   closeModal();toast('削除しました');renderAll();loadAll();
@@ -3353,7 +3414,9 @@ function openMachineEdit(id){
       kubun:$('#m-kubun').value.trim(),senno:$('#m-senno').value.trim(),salesNote:$('#m-salesNote').value.trim(),
       updatedBy:me.store,updatedAt:new Date().toISOString()});
     const i=machines.findIndex(x=>x.id===m.id);if(i>=0)machines[i]=m;else machines.push(m);
-    pending.push({type:'machine',m});savePending();cacheAll();
+    pending.push({type:'machine',m});
+    if((config.sheetSkip||[]).includes(key(name))){config.sheetSkip=config.sheetSkip.filter(k=>k!==key(name));pending.push({type:'skipdel',keys:[key(name)]})}
+    savePending();cacheAll();
     closeModal();toast('保存しました');renderAll();loadAll();
   };
   if(id)$('#m-del').onclick=()=>deleteMachine(m.id);
@@ -3481,6 +3544,23 @@ function sheetDiff(ex,sv,vals,type){        // 表の値のうち、この機種
   if(!ex.type&&type)set.type=type;
   return set;
 }
+function reflectSheetGone(rows){
+  // 表から作った機種のうち、表から消えたもの：評価なし→削除／名前が変わっただけ（類似が1つ）→統合／評価あり→「消えた機種」として残す
+  const inSheet=new Set(rows.filter(p=>p.name&&!isHeadName(p.name)).map(p=>key(p.name)));
+  const src=machines.filter(m=>!m.ended&&(m.sh||m.createdBy==='sheet'));
+  const gone=src.filter(m=>!inSheet.has(key(m.name)));
+  if(inSheet.size<5||!gone.length||gone.length>Math.max(3,src.length*0.3))return 0;   // 読み込みが不完全な時は何もしない
+  let n=0;
+  gone.forEach(m=>{
+    const to=machines.filter(x=>x.id!==m.id&&inSheet.has(key(x.name))&&isSimilar(x.name,m.name));
+    if(to.length===1){mergeLocal(m.id,to[0].id);n++;return}
+    if(!evalCount(m.id)){machines=machines.filter(x=>x.id!==m.id);pending.push({type:'mdel',id:m.id,name:m.name});n++;return}
+    if(!m.gone){m.gone=true;pending.push({type:'machine',m:clone(m)});n++}
+  });
+  // 表に戻ってきた機種は「消えた」印を外す
+  machines.filter(m=>m.gone&&inSheet.has(key(m.name))).forEach(m=>{delete m.gone;m.gone=false;pending.push({type:'machine',m:clone(m)})});
+  return n;
+}
 function planSheet(rows){
   const now=new Date().toISOString(),ops=[],skip=new Set(config.sheetSkip||[]);
   let nNew=0,nUpd=0;
@@ -3522,9 +3602,11 @@ async function syncSheet(manual){
     const rows=parseImport(await fetchSheetTsv(manual));
     if(!rows.length)throw new Error('機種名の列が見つかりません');
     const {ops,nNew,nUpd}=planSheet(rows);
-    const msg=nNew||nUpd?`表から 新機種${nNew}件・更新${nUpd}件`:'表に新しい機種・変更はありません';
+    const nGone=isAdmin()?reflectSheetGone(rows):0;
+    const msg=nNew||nUpd||nGone?`表から 新機種${nNew}件・更新${nUpd}件${nGone?'・消えた機種'+nGone+'件を反映':''}`:'表に新しい機種・変更はありません';
     const st=$('#sh-state');if(st)st.textContent=msg+'（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）';
-    if(manual||nNew||nUpd)toast(msg);
+    if(manual||nNew||nUpd||nGone)toast(msg);
+    if(nGone&&!ops.length){savePending();cacheAll();renderAll();if(ready())await flush().catch(()=>{})}
     if(ops.length){
       pending.push({type:'msheet',list:ops});savePending();cacheAll();renderAll();
       if(ready()){await flush().catch(()=>{});const m=await getJSON('machines.json').catch(()=>null);if(m){machines=m;cacheAll();renderAll()}}
@@ -3792,6 +3874,7 @@ function bind(){
   $('#c-filter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;checkFilter=b.dataset.f;renderCheck()});
   $('#c-q').oninput=renderCheck;
   $('#c-out').addEventListener('click',e=>{if(e.target.closest('input'))return;
+    const g=e.target.closest('[data-merge]');if(g)return openMerge(g.dataset.merge);
     const d=e.target.closest('[data-mdel]');if(d)return deleteMachine(d.dataset.mdel);
     const c=e.target.closest('[data-medit]');if(c)openMachineEdit(c.dataset.medit)});
   $('#c-out').addEventListener('change',e=>{
