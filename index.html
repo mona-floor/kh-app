@@ -3968,7 +3968,12 @@ function bind(){
     }catch(e){toast('失敗: '+e.message)}
   };
   $('#k-unlock').onclick=async()=>{
-    if(!ready())return toast('先にトークンを保存');
+    if(!ready()){
+      const c=setupCode($('#k-pass').value);
+      if(c){try{await applySetup(c,true);$('#k-pass').value=''}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}return}
+      toast('まだ接続されていません。先に「接続（設定リンク）」に設定リンクを貼り付けてください');
+      $('#lk-card').classList.remove('lk-ok');$('#lk-card').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$('#lk-in').focus(),400);return;
+    }
     const pass=$('#k-pass').value,rem=$('#k-remember').checked;
     try{
       if(await getJSON('crypt.json')){setSync('照合中…');await unlockWith(pass,rem);toast('ログインしました')}
@@ -3998,9 +4003,9 @@ function bind(){
   };
   $('#s-flush').onclick=loadAll;
   $('#lk-go').onclick=async()=>{
-    const t=$('#lk-in').value.trim();const m=t.match(/[#&]s=([^&\s]+)/)||t.match(/^([A-Za-z0-9+/=%]{40,})$/);
-    if(!m)return toast('設定リンクを丸ごと貼り付けてください（#s= を含むもの）');
-    try{await applySetup(m[1],true);$('#lk-in').value=''}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}
+    const c=setupCode($('#lk-in').value);
+    if(!c)return toast('設定リンクを丸ごと貼り付けてください（#s= を含むもの）');
+    try{await applySetup(c,true);$('#lk-in').value=''}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}
   };
   $('#lk-note').onclick=()=>{if(ready()){$('#lk-card').classList.remove('lk-ok');$('#lk-in').focus()}};
   $('#nc-banner').onclick=()=>{switchTab('set');window.scrollTo(0,0);setTimeout(()=>$('#lk-in').focus(),200)};
@@ -4011,8 +4016,16 @@ function bind(){
   setInterval(()=>{if(isAdmin()&&sheetDue())syncSheet(false)},SH_POLL_MS);   // 開いている間の定期確認は管理者の端末だけ（2分ごと）
 }
 
+function setupCode(t){
+  t=String(t||'').trim();if(!t)return '';
+  const m=t.match(/(?:#|%23|&)s=([A-Za-z0-9+/=%_\- \n\r]+)/i)||t.match(/^([A-Za-z0-9+/=%_\-\s]{40,})$/);
+  return m?m[1]:'';
+}
 async function applySetup(code,fromPaste){   // 設定リンク（#s=…）の中身を取り込む
-  const g=JSON.parse(b64dec(decodeURIComponent(code)));
+  let c=String(code);try{c=decodeURIComponent(c)}catch(e){}
+  c=c.replace(/[\s\n\r]+/g,m=>m.includes(' ')&&!/[\n\r]/.test(m)?'+':'').replace(/-/g,'+').replace(/_/g,'/');
+  while(c.length%4)c+='=';
+  const g=JSON.parse(b64dec(c));
   if(!g||!g.token||!g.owner||!g.repo)throw new Error('bad');
   const same=g.owner===gcfg.owner&&g.repo===gcfg.repo&&g.token===gcfg.token;
   if(same){if(fromPaste)toast('この設定はすでに入っています');return}
