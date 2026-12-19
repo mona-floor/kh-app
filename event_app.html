@@ -14,7 +14,8 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-syst
 button{font-family:inherit;color:inherit}
 header{position:sticky;top:0;z-index:10;background:#111827;color:#fff;padding:calc(6px + env(safe-area-inset-top)) 10px 0}
 .hrow{display:flex;align-items:center;gap:6px;height:40px}
-.hrow h1{font-size:17px;margin:0;flex:1;text-align:center;font-weight:700}
+.hrow h1{font-size:17px;margin:0;flex:1;text-align:center;font-weight:700;line-height:1.1}
+.sync{display:block;font-size:10px;font-weight:400;color:#9ca3af;margin-top:2px}.sync.err{color:#fca5a5}
 .hbtn{background:transparent;color:#fff;border:0;font-size:24px;width:40px;height:40px}
 nav{display:flex}
 nav button{flex:1;background:none;border:0;color:#9ca3af;padding:9px 0 8px;font-size:13px;border-bottom:3px solid transparent}
@@ -107,7 +108,7 @@ details summary{font-size:12px;color:var(--sub);padding:8px 0;cursor:pointer}
 <header>
   <div class="hrow">
     <button class="hbtn" id="prev" aria-label="前へ">‹</button>
-    <h1 id="title">カレンダー</h1>
+    <h1><span id="title">カレンダー</span><span id="sync" class="sync"></span></h1>
     <button class="hbtn" id="next" aria-label="次へ">›</button>
   </div>
   <nav>
@@ -163,8 +164,8 @@ let db;
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){db=null}
 if(!db||!db.bases) db=emptyDB();
 upgrade(db);
-function save(){localStorage.setItem(KEY,JSON.stringify(db))}
-save();
+function save(quiet){localStorage.setItem(KEY,JSON.stringify(db));if(!quiet&&typeof Sync!=='undefined')Sync.changed()}
+save(true);
 function baseById(id){return db.bases.find(b=>b.id===id)}
 function isAd(b){return !!b&&b.kind==='ad'}
 const catRank=c=>{const i=CATS.indexOf(c);return i<0?99:i};
@@ -193,6 +194,11 @@ function upgrade(d){
       }
     }
     if(best){a.parent=best.id;used.add(best.id+'|'+a.baseId+'|'+a.date)}
+  }
+  // 店休日は回数で縛らず自分で指定する（2026-12-19 決定）。1回だけ外す
+  if(!d.settings.closeFree){
+    d.rules=d.rules.filter(r=>!(r.type==='count'&&r.members.length===1&&(bb(r.members[0])||{}).name==='店休日'));
+    d.settings.closeFree=true;
   }
   d.version=2;
 }
@@ -373,7 +379,7 @@ function weekHTML(w,iss){
 
 /* ---------- シート ---------- */
 function openSheet(html,after){$('#sheet').innerHTML=html;$('#sheet').classList.add('show');$('#ov').classList.add('show');$('#sheet').scrollTop=0;after&&after()}
-function closeSheet(){$('#sheet').classList.remove('show');$('#ov').classList.remove('show')}
+function closeSheet(){$('#sheet').classList.remove('show');$('#ov').classList.remove('show');if(typeof Sync!=='undefined')Sync.afterSheet()}
 $('#ov').onclick=closeSheet;
 function basePicker(selId,filter=()=>true){
   let h='';
@@ -650,12 +656,20 @@ function renderSet(){
    <button class="btn" id="exp">書き出し</button>
    <label class="btn gray">読み込み（.json / .txt）<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" style="display:none"></label>
    <div id="impMsg"></div></div>
+   <div class="card"><b>自動保存（PC・スマホ共通）</b><div class="muted" style="margin:6px 0">自分のGoogleドライブ（GAS）に自動で保存し、PCとスマホで同じデータを使います。</div>
+   ${Sync.cfg().url?`<div class="msg ${Sync.cfg().err?'yel':'ok'}">${esc(Sync.label())}</div><button class="btn gray" id="syNow">今すぐ同期</button><button class="btn gray" id="syOff">つなぐのをやめる</button>`:`<label class="f">GASのウェブアプリURL</label><input type="text" id="syUrl" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label class="f">合言葉（GASのKEYと同じ）</label><input type="text" id="syKey" autocapitalize="off" autocomplete="off"><button class="btn" id="syGo">つなぐ</button>`}<div id="syMsg"></div></div>
    <div class="card"><b>週間画像</b><label class="chk"><input type="checkbox" id="imgMemo" ${db.settings.imgMemo?'checked':''}>画像にメモも載せる</label><label class="chk"><input type="checkbox" id="imgAd" ${db.settings.imgAd?'checked':''}>画像に広告も載せる</label></div>
    <div class="card"><b>初期化</b><div class="muted" style="margin:6px 0">消す前に「書き出し」で控えを取ってください。</div><button class="btn red" id="rst">この端末のデータを全部消す</button></div>
    <div class="muted small" style="margin:0 4px">イベント ${db.bases.filter(b=>!isAd(b)).length} ／ 広告 ${db.bases.filter(isAd).length} ／ ルール ${db.rules.length} ／ 登録 ${db.events.length}</div>`;
   $('#exp').onclick=()=>shareOrDownload(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}),`ekimona_events_${today()}.json`,'イベントデータ');
   $('#imp').onchange=ev=>{const f=ev.target.files[0];if(!f)return;importFile(f,ok=>{if(ok)render();else $('#impMsg').innerHTML='<div class="msg red">このファイルは読み込めません</div>'})};
   $('#imgMemo').onchange=e=>{db.settings.imgMemo=e.target.checked;save()};
+  if($('#syGo'))$('#syGo').onclick=()=>{const url=$('#syUrl').value.trim(),key=$('#syKey').value.trim();
+    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$('#syMsg').innerHTML='<div class="msg red">GASのURL（https://script.google.com/…/exec）を入れてください</div>';return}
+    if(!key){$('#syMsg').innerHTML='<div class="msg red">合言葉を入れてください</div>';return}
+    $('#syMsg').innerHTML='<div class="msg">つないでいます…</div>';Sync.connect(url,key).then(m=>{$('#syMsg').innerHTML=m})};
+  if($('#syNow'))$('#syNow').onclick=()=>{Sync.pull(true).then(()=>render())};
+  if($('#syOff'))$('#syOff').onclick=e=>{if(e.target.dataset.a!=='1'){e.target.dataset.a='1';e.target.textContent='もう一度押すとやめる（この端末のデータは残ります）';return}Sync.off();render()};
   $('#imgAd').onchange=e=>{db.settings.imgAd=e.target.checked;save()};
   let armed=false;
   $('#rst').onclick=e=>{if(!armed){armed=true;e.target.textContent='もう一度押すと全部消す';return}db=emptyDB();save();tab='cal';render()};
@@ -717,6 +731,88 @@ function openImage(w){
   });
 }
 
+
+/* ---------- 自動保存（GAS） ----------
+   GASのURLと合言葉はこの端末だけに保存し、書き出しファイルには入れない */
+const Sync=(()=>{
+  const SK='ekimona_event_sync';
+  let c; try{c=JSON.parse(localStorage.getItem(SK))||{}}catch(e){c={}}
+  let timer=null,busy=false,deferred=false;
+  const put=()=>localStorage.setItem(SK,JSON.stringify(c));
+  const on=()=>!!(c.url&&c.key);
+  const show=()=>{const el=$('#sync');if(!el)return;el.textContent=on()?label():'';el.classList.toggle('err',!!c.err)};
+  function label(){
+    if(!on()) return '';
+    if(busy) return '☁ 保存中…';
+    if(c.err==='offline') return '☁ 通信なし・あとで保存します';
+    if(c.err==='key') return '☁ 合言葉が違います';
+    if(c.err) return '☁ 保存できませんでした';
+    if(c.dirty) return '☁ 保存待ち';
+    return '☁ 保存済み'+(c.at?` ${c.at.slice(5,16).replace('T',' ')}`:'');
+  }
+  async function req(method,body,q=''){
+    const r=await fetch(method==='GET'?`${c.url}?key=${encodeURIComponent(c.key)}${q}&t=${Date.now()}`:c.url,
+      method==='GET'?{cache:'no-store',redirect:'follow'}:{method:'POST',body:JSON.stringify(body),redirect:'follow'});
+    const j=await r.json();
+    if(!j.ok&&j.error==='key'){c.err='key';put();throw new Error('key')}
+    return j;
+  }
+  const sheetOpen=()=>$('#sheet').classList.contains('show');
+  function load(data,rev){db=data;upgrade(db);save(true);c.rev=rev;c.dirty=false;c.err='';c.at=new Date(Date.now()+9*36e5).toISOString();put()}
+  async function push(force){
+    if(!on()||busy) return;
+    busy=true;show();
+    try{
+      const j=await req('POST',{key:c.key,baseRev:c.rev||0,force:!!force,data:db});
+      if(j.ok){c.rev=j.rev;c.dirty=false;c.err='';c.at=new Date(Date.now()+9*36e5).toISOString();put()}
+      else if(j.error==='conflict'){
+        localStorage.setItem('ekimona_event_conflict',JSON.stringify(db));
+        const g=await req('GET');busy=false;load(g.data,g.rev);render();
+        openSheet(`<h3>ほかの端末の変更を読み込みました</h3><div class="muted">PCとスマホでほぼ同時に変更があったため、先に保存された方を表示しています。この端末の直前の変更は控えに残しています。</div><button class="btn" id="cfKeep">このままでよい</button><button class="btn gray" id="cfMine">この端末の版で上書きする</button>`,()=>{
+          $('#cfKeep').onclick=closeSheet;
+          $('#cfMine').onclick=()=>{db=JSON.parse(localStorage.getItem('ekimona_event_conflict'));upgrade(db);save(true);c.dirty=true;put();closeSheet();render();push(true)};
+        });
+      }else{c.err=j.error||'ng';put()}
+    }catch(e){if(e.message!=='key'){c.err='offline';put()}}
+    busy=false;show();
+  }
+  async function pull(manual){
+    if(!on()||busy) return;
+    if(sheetOpen()){deferred=true;return}
+    if(c.dirty){await push();return}
+    busy=true;show();
+    try{
+      const j=await req('GET','', '&action=rev');
+      if(j.ok&&j.rev>(c.rev||0)){const g=await req('GET');busy=false;if(!sheetOpen()){load(g.data,g.rev);render()}else deferred=true}
+      else if(j.ok){c.err='';if(manual)c.at=new Date(Date.now()+9*36e5).toISOString();put()}
+    }catch(e){if(e.message!=='key'){c.err='offline';put()}}
+    busy=false;show();
+  }
+  async function connect(url,key){
+    c={url:url.replace(/\?.*$/,''),key,rev:0,dirty:false,err:''};put();
+    try{
+      const g=await req('GET');
+      if(!g.ok) return '<div class="msg red">つながりません。URLと合言葉を確かめてください</div>';
+      const local=db.events.length, remote=g.data?g.data.events.length:0;
+      if(!g.data||!g.rev){c.rev=0;c.dirty=true;put();await push(true);render();return '<div class="msg ok">つながりました。この端末のデータを保存しました</div>'}
+      if(!local){load(g.data,g.rev);render();return '<div class="msg ok">つながりました。保存されているデータを読み込みました</div>'}
+      c.rev=g.rev;put();
+      openSheet(`<h3>どちらのデータを使いますか？</h3><div class="muted">保存先にもこの端末にもデータがあります。</div><button class="btn" id="cnR">保存先のデータを使う（登録${remote}件）</button><button class="btn gray" id="cnL">この端末のデータで上書き（登録${local}件）</button>`,()=>{
+        $('#cnR').onclick=()=>{load(g.data,g.rev);closeSheet();render()};
+        $('#cnL').onclick=()=>{c.dirty=true;put();closeSheet();push(true).then(render)};
+      });
+      return '';
+    }catch(e){return `<div class="msg red">${e.message==='key'?'合言葉が違います':'つながりません。URLを確かめてください'}</div>`}
+  }
+  return {
+    cfg:()=>c, label, connect, pull, push,
+    changed(){if(!on())return;c.dirty=true;put();show();clearTimeout(timer);timer=setTimeout(()=>push(),1200)},
+    afterSheet(){if(deferred){deferred=false;setTimeout(()=>pull(),50)}},
+    off(){c={};put();show()},
+    start(){show();pull();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});window.addEventListener('online',()=>pull());setInterval(()=>{if(document.visibilityState==='visible')pull()},60000)}
+  };
+})();
+
 /* ---------- ナビ ---------- */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();window.scrollTo&&window.scrollTo(0,0)});
 $('#prev').onclick=()=>{if(mode==='month')cur=shiftMonth(cur,-1);else{wcur=addDays(wcur,-7);cur=addDays(wcur,3).slice(0,7)}render()};
@@ -727,6 +823,7 @@ $('#fab').onclick=()=>{
   else openRuleSheet();
 };
 render();
+Sync.start();
 </script>
 </body>
 </html>
