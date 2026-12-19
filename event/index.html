@@ -355,16 +355,15 @@ function summaryHTML(mk,iss){
 }
 function renderCal(){
   if(!db.bases.length){
-    view.innerHTML=installBtnHTML()+`<div class="card"><b>はじめに</b><div class="muted" style="margin:6px 0">データのファイル（.json または .txt）を読み込むと、イベント・ルール・予定が入ります。データはこの端末の中だけに保存されます。</div>
+    view.innerHTML=`<div class="card"><b>はじめに</b><div class="muted" style="margin:6px 0">データのファイル（.json または .txt）を読み込むと、イベント・ルール・予定が入ります。データはこの端末の中だけに保存されます。</div>
       <label class="btn">データを読み込む<input type="file" id="imp0" accept=".json,.txt,application/json,text/plain" style="display:none"></label><div id="imp0Msg"></div>
       <button class="btn gray" id="blank">空のまま始める</button></div>`;
     $('#imp0').onchange=ev=>{const f=ev.target.files[0];if(!f)return;importFile(f,ok=>ok?render():$('#imp0Msg').innerHTML='<div class="msg red">このファイルは読み込めません</div>')};
     $('#blank').onclick=()=>{tab='base';render()};
-    bindInstall();
     return;
   }
   const iss=computeIssues(db.events);
-  let h=installBtnHTML()+`<div class="seg"><button data-mode="month" class="${mode==='month'?'on':''}">月</button><button data-mode="week" class="${mode==='week'?'on':''}">週</button></div>`;
+  let h=`<div class="seg"><button data-mode="month" class="${mode==='month'?'on':''}">月</button><button data-mode="week" class="${mode==='week'?'on':''}">週</button></div>`;
   h+=`<label class="toggle"><input type="checkbox" id="pickMode" ${pickMode?'checked':''}>おススメ機種カレンダーにする<span class="kd S" style="margin-left:6px">S</span>スロット<span class="kd P" style="margin-left:6px">P</span>パチンコ</label>`;
   if(pickMode){
     h+=pickSummaryHTML(mode==='month'?cur:addDays(wcur,3).slice(0,7));
@@ -374,7 +373,6 @@ function renderCal(){
     h+=mode==='month'?monthHTML(cur,iss):weekHTML(wcur,iss);
   }
   view.innerHTML=h;
-  bindInstall();
   $('#pickMode').onchange=e=>{pickMode=e.target.checked;localStorage.setItem('ekimona_pickmode',pickMode?'1':'');render()};
   view.querySelectorAll('[data-pk]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openPickSheet(db.picks.find(x=>x.id===b.dataset.pk))});
   view.querySelectorAll('[data-addpk]').forEach(b=>b.onclick=()=>openPickSheet({start:b.dataset.addpk}));
@@ -713,7 +711,7 @@ async function shareOrDownload(blob,name,title){
 }
 /* ---------- 設定 ---------- */
 function renderSet(){
-  view.innerHTML=installBtnHTML()+`<div class="card"><b>データ</b><div class="muted" style="margin:6px 0">データはこの端末のブラウザ内だけに保存されます。別の端末へは「書き出し」→「読み込み」で移します。iPhoneはホーム画面に追加したアイコンから使ってください。</div>
+  view.innerHTML=installCardHTML()+`<div class="card"><b>データ</b><div class="muted" style="margin:6px 0">データはこの端末のブラウザ内だけに保存されます。別の端末へは「書き出し」→「読み込み」で移します。iPhoneはホーム画面に追加したアイコンから使ってください。</div>
    <button class="btn" id="exp">書き出し</button>
    <label class="btn gray">読み込み（.json / .txt）<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" style="display:none"></label>
    <div id="impMsg"></div></div>
@@ -1064,19 +1062,23 @@ async function runJoin(o){
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(tab==='cal'||tab==='set')render()});
 window.addEventListener('appinstalled',()=>{installEvt=null;render()});
-const installBtnHTML=()=>isStandalone()?'':`<button class="inst" id="instBtn"><span style="font-size:20px">📲</span><b>ホーム画面に追加</b><span class="muted" style="color:#1e3a8a">アプリのように開けます</span></button>`;
+const APP_VER='2026-12-20 b';
+const installCardHTML=()=>`<div class="card"><b>ホーム画面に追加</b>
+  <div class="muted" style="margin:6px 0">${isStandalone()?'いまはホーム画面のアプリとして開いています（追加済み）。入れ直すときは手順を見てください。':'ホーム画面に追加すると、アプリのように開けます。'}</div>
+  <button class="inst" id="instBtn"><span style="font-size:20px">📲</span><b>${isStandalone()?'追加済み・入れ直しの手順':'ホーム画面に追加'}</b></button>
+  <div class="muted small">アプリの版：${APP_VER}</div></div>`;
 function bindInstall(){const b=$('#instBtn');if(b)b.onclick=doInstall}
 async function doInstall(){
-  if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render();return}
+  if(installEvt&&!isStandalone()){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render();return}
   const shareIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" style="vertical-align:-5px"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><rect x="5" y="10" width="14" height="11" rx="2"/></svg>';
   const plusIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2" style="vertical-align:-5px"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
-  const body=isIOS?`<ol style="padding-left:20px;line-height:2">
+  const body=isIOS?`${isStandalone()?'<div class="msg yel">入れ直すときは、先に「書き出し」で控えを取り、いまのアイコンを長押しして削除してから、Safariで下の手順をしてください（iPhoneはアイコンを消すとその中のデータも消えます。自動保存につないでいれば、つなぎ直すと戻ります）。</div>':''}<ol style="padding-left:20px;line-height:2">
       <li>${/CriOS|FxiOS|EdgiOS|Line\//.test(navigator.userAgent)?'<b>Safari</b> でこのページを開きます（ほかのアプリの中では追加できません）':'画面下（iPadは上）の共有ボタン '+shareIcon+' を押します'}</li>
       ${/CriOS|FxiOS|EdgiOS|Line\//.test(navigator.userAgent)?'<li>Safari の共有ボタン '+shareIcon+' を押します</li>':''}
       <li>下に送って ${plusIcon} <b>ホーム画面に追加</b> を押します</li>
       <li>名前が「月間イベント」になっているのを確かめて <b>追加</b></li></ol>
       <div class="msg yel">iPhoneはホーム画面のアプリとSafariでデータの置き場所が別です。追加したら、ホーム画面のアプリで 設定 →「QRを読んでつなぐ」をしてください。</div>`
-    :`<ol style="padding-left:20px;line-height:2"><li>ブラウザ右上のメニュー（︙）を押します</li><li><b>アプリをインストール</b> または <b>ホーム画面に追加</b> を押します</li><li><b>インストール</b>（または <b>追加</b>）を押します</li></ol><div class="muted">PCのChromeやEdgeでは、アドレス欄の右にあるインストールのマークからも追加できます。</div>`;
+    :`${isStandalone()?'<div class="msg yel">入れ直すときは、いまのアイコンを長押しして削除してから、ブラウザ（Chrome）で下の手順をしてください。ホーム画面から開いたままでは追加できません。</div>':''}<div class="muted">Chromeのアドレス欄に <b>${esc(location.origin+location.pathname.replace(/index\.html$/,''))}</b> を入れて開きます。機種評価メモのアプリが開いてしまうときは、Chromeのアドレス欄に直接入れてください。</div><ol style="padding-left:20px;line-height:2"><li>ブラウザ右上のメニュー（︙）を押します</li><li><b>アプリをインストール</b> または <b>ホーム画面に追加</b> を押します</li><li><b>インストール</b>（または <b>追加</b>）を押します</li></ol><div class="muted">PCのChromeやEdgeでは、アドレス欄の右にあるインストールのマークからも追加できます。</div>`;
   openSheet(`<h3>ホーム画面に追加</h3>${body}<button class="btn gray" id="iClose">閉じる</button>`,()=>$('#iClose').onclick=closeSheet);
 }
 
@@ -1094,7 +1096,7 @@ render();
 Sync.start();
 if(pendingJoin){const o=pendingJoin;pendingJoin=null;runJoin(o)}
 // このフォルダ専用（機種評価メモとは別のアプリとして動かす）
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./',updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{});
 </script>
 </body>
 </html>
