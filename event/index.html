@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cut">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="月間イベント">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>駅モナ 月間イベント</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#111827;--sub:#6b7280;--line:#eceef1;--red:#dc2626;--redbg:#fee2e2;--yel:#b45309;--yelbg:#fef3c7;--ok:#047857;--okbg:#e7f6ef;--acc:#2563eb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:15px;-webkit-text-size-adjust:100%}
+button{font-family:inherit;color:inherit}
+header{position:sticky;top:0;z-index:10;background:#111827;color:#fff;padding:calc(6px + env(safe-area-inset-top)) 10px 0}
+.hrow{display:flex;align-items:center;gap:6px;height:40px}
+.hrow h1{font-size:17px;margin:0;flex:1;text-align:center;font-weight:700;line-height:1.1}
+.sync{display:block;font-size:10px;font-weight:400;color:#9ca3af;margin-top:2px}.sync.err{color:#fca5a5}
+.hbtn{background:transparent;color:#fff;border:0;font-size:24px;width:40px;height:40px}
+nav{display:flex}
+nav button{flex:1;background:none;border:0;color:#9ca3af;padding:9px 0 8px;font-size:13px;border-bottom:3px solid transparent}
+nav button.on{color:#fff;border-bottom-color:#60a5fa;font-weight:700}
+main{padding:10px 10px 96px;max-width:760px;margin:0 auto}
+.seg{display:flex;background:#e5e7eb;border-radius:10px;padding:3px;margin-bottom:8px}
+.seg button{flex:1;border:0;background:transparent;padding:7px 0;border-radius:8px;font-size:14px;color:#374151}
+.seg button.on{background:#fff;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.card{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.muted{color:var(--sub);font-size:12px}
+.small{font-size:12px}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.badges{display:flex;flex-wrap:wrap;gap:4px}
+.bdg{font-size:11.5px;padding:2px 8px;border-radius:999px;background:#f3f4f6;color:#374151;white-space:nowrap}
+.bdg.red{background:var(--redbg);color:var(--red);font-weight:700}
+.bdg.yel{background:var(--yelbg);color:var(--yel)}
+.bdg.ok{background:var(--okbg);color:var(--ok)}
+.sbtn{border:1px solid #e5e7eb;background:#fff;border-radius:8px;padding:5px 10px;font-size:13px}
+.iconbtn{border:0;background:#f3f4f6;border-radius:8px;width:34px;height:30px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;background:var(--line);border-radius:12px;overflow:hidden}
+.gh{background:#f9fafb;text-align:center;font-size:11px;padding:4px 0;color:#6b7280}
+.gh.sat{color:#2563eb}.gh.sun{color:#dc2626}
+.cell{background:#fff;min-height:74px;padding:3px 2px 2px;position:relative;overflow:hidden;border:0;text-align:left;display:block;width:100%;min-width:0}
+.cell.out{background:#fafafa}.cell.out .dn,.cell.out .tg{opacity:.4}
+.cell.wred{box-shadow:inset 0 -2px 0 var(--red)}
+.dn{font-size:12px;font-weight:700;padding-left:3px;display:flex;justify-content:space-between;align-items:center}
+.dn.sat{color:#2563eb}.dn.sun{color:#dc2626}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:2px}
+.dot.red{background:var(--red)}.dot.yel{background:#f59e0b}
+.cell.today{outline:2px solid var(--acc);outline-offset:-2px}
+.tg{display:block;font-size:10px;line-height:1.35;border-radius:4px;padding:0 3px;margin:1px 1px 0;white-space:nowrap;overflow:hidden;color:#fff;font-weight:600}
+.more{font-size:10px;color:var(--sub);padding-left:3px}
+.wk{display:flex;align-items:center;gap:6px;justify-content:space-between;margin-bottom:6px}
+.wkinfo{font-size:12px;color:#374151;background:#f9fafb;border-radius:8px;padding:6px 8px;margin:6px 0}
+.day{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:flex-start}
+.dlab{width:44px;flex:none;text-align:center;line-height:1.1}
+.dlab .n{font-size:19px;font-weight:700}
+.dlab .w{font-size:11px}
+.dlab .h{font-size:9px;color:var(--red)}
+.sat .n,.sat .w{color:#2563eb}.sun .n,.sun .w{color:#dc2626}
+.evs{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
+.ev{display:block;width:100%;text-align:left;border:0;border-left:4px solid #999;background:#f9fafb;border-radius:8px;padding:6px 8px}
+.ev .t{font-size:14px;font-weight:600}
+.ev .m{font-size:12px;color:var(--sub)}
+.ev .ad{font-size:11.5px;color:#4b5563;margin-top:2px}
+.ev.red{background:var(--redbg)}.ev.yel{background:var(--yelbg)}
+.ev .warn{font-size:11.5px;color:var(--red);margin-top:2px}
+.ev.yel .warn{color:var(--yel)}
+.loose{display:flex;flex-wrap:wrap;gap:4px}
+.lad{border:1px solid #e5e7eb;background:#fff;border-radius:999px;font-size:11.5px;padding:2px 8px;color:#4b5563}
+.add{flex:none;width:32px;height:32px;border-radius:50%;border:1px dashed #9ca3af;background:#fff;font-size:18px;color:#6b7280}
+.empty{color:#c0c4cc;font-size:13px;padding-top:6px}
+.list .it{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.list .it:first-child{border-top:0}
+.sw{width:14px;height:14px;border-radius:4px;flex:none}
+.h2{font-size:13px;color:var(--sub);margin:4px 2px 6px;font-weight:700}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:var(--acc);color:#fff;border:0;border-radius:999px;width:56px;height:56px;font-size:28px;box-shadow:0 4px 14px rgba(37,99,235,.4);z-index:5}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:12px 14px;font-size:15px;background:var(--acc);color:#fff;margin-top:8px;text-align:center;text-decoration:none}
+.btn.gray{background:#eef0f3;color:#111827}
+.btn.red{background:var(--red);color:#fff}
+#ov{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:20;display:none}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:90vh;overflow:auto;background:#fff;border-radius:18px 18px 0 0;z-index:21;padding:8px 14px calc(18px + env(safe-area-inset-bottom));display:none;max-width:760px;margin:0 auto}
+#sheet:before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#d1d5db;margin:0 auto 10px}
+.show{display:block!important}
+#sheet h3{margin:0 0 6px;font-size:17px}
+label.f{display:block;font-size:12px;color:var(--sub);margin:12px 0 4px;font-weight:600}
+input[type=text],input[type=number],input[type=date],select{width:100%;font-size:16px;padding:9px 10px;border:1px solid #d1d5db;border-radius:10px;background:#fff}
+.pick{display:flex;flex-wrap:wrap;gap:6px}
+.pick button{border:1.5px solid #e5e7eb;border-radius:999px;background:#fff;padding:6px 11px;font-size:13px}
+.pick button.sel{background:var(--acc);color:#fff;border-color:var(--acc)}
+.cat{font-size:11px;color:var(--sub);margin:8px 0 4px}
+.msg{border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px}
+.msg.red{background:var(--redbg);color:var(--red);font-weight:700}
+.msg.yel{background:var(--yelbg);color:var(--yel)}
+.msg.ok{background:var(--okbg);color:var(--ok)}
+.chk{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px;border-top:1px solid var(--line)}
+.chk input{width:20px;height:20px;flex:none}
+.adrow{display:flex;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.adrow select{width:76px;padding:7px 4px;font-size:14px}
+.adrow input[type=text]{padding:7px 8px;font-size:14px}
+.x{border:0;background:#f3f4f6;border-radius:8px;width:32px;height:32px;flex:none}
+.rl{font-size:13px;padding:3px 0}
+.two{display:flex;gap:8px}.two>*{flex:1}
+details summary{font-size:12px;color:var(--sub);padding:8px 0;cursor:pointer}
+.imgwrap img{width:100%;border:1px solid var(--line);border-radius:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <button class="hbtn" id="prev" aria-label="前へ">‹</button>
+    <h1><span id="title">カレンダー</span><span id="sync" class="sync"></span></h1>
+    <button class="hbtn" id="next" aria-label="次へ">›</button>
+  </div>
+  <nav>
+    <button data-tab="cal" class="on">カレンダー</button>
+    <button data-tab="base">イベント</button>
+    <button data-tab="rule">ルール</button>
+    <button data-tab="set">設定</button>
+  </nav>
+</header>
+<main id="view"></main>
+<button class="fab" id="fab" aria-label="追加">＋</button>
+<div id="ov"></div>
+<div id="sheet"></div>
+
+<script>
+'use strict';
+/* ========= 日付 ========= */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const mondayOf=s=>{const d=parse(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return ymd(d)};
+const WD=['日','月','火','水','木','金','土'];
+const md=s=>{const d=parse(s);return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const yen=n=>'¥'+Number(n||0).toLocaleString('ja-JP');
+const today=()=>ymd(new Date());
+
+/* ========= 祝日 ========= */
+const _hol={};
+function holidaysOf(y){
+  if(_hol[y]) return _hol[y];
+  const h={}, k=(m,d)=>`${y}-${pad(m)}-${pad(d)}`;
+  const nthMon=(m,n)=>{const f=new Date(y,m-1,1).getDay();return 1+((8-f)%7)+(n-1)*7};
+  const sh=Math.floor(20.8431+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  const sb=Math.floor(23.2488+0.242194*(y-1980)-Math.floor((y-1980)/4));
+  Object.assign(h,{[k(1,1)]:'元日',[k(1,nthMon(1,2))]:'成人の日',[k(2,11)]:'建国記念の日',[k(2,23)]:'天皇誕生日',[k(3,sh)]:'春分の日',[k(4,29)]:'昭和の日',[k(5,3)]:'憲法記念日',[k(5,4)]:'みどりの日',[k(5,5)]:'こどもの日',[k(7,nthMon(7,3))]:'海の日',[k(8,11)]:'山の日',[k(9,nthMon(9,3))]:'敬老の日',[k(9,sb)]:'秋分の日',[k(10,nthMon(10,2))]:'スポーツの日',[k(11,3)]:'文化の日',[k(11,23)]:'勤労感謝の日'});
+  for(const d of Object.keys(h).sort()){if(parse(d).getDay()===0){let n=addDays(d,1);while(h[n])n=addDays(n,1);h[n]='振替休日'}}
+  for(const d of Object.keys(h).sort()){const n1=addDays(d,1);if(h[addDays(d,2)]&&!h[n1]&&parse(n1).getDay()!==0)h[n1]='国民の休日'}
+  return _hol[y]=h;
+}
+const holiday=d=>holidaysOf(Number(d.slice(0,4)))[d]||'';
+
+/* ========= データ =========
+   本体にはお店のデータを入れていません。イベント・ルール・予定は「読み込み」で入れ、この端末（localStorage）だけに保存します。
+   base : {id,name,short,cat,kind:'event'|'ad',color,cost,digits,days,zorome,withBases,autoPlace,external,weekly,note,ads:[{baseId,memo,offset}]}
+   event: {id,date,baseId,memo,cost,parent?}  parent付きの広告はイベントの広告セットとして一緒に動く */
+const CATS=['店休・入替','取材','景品','特日','POP','演出・イベント','台数推し','その他','告知・広告'];
+function emptyDB(){return {version:2,bases:[],rules:[],events:[],settings:{budget:{},imgMemo:false,sample:false}}}
+const KEY='ekimona_event_app_v1';
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){db=null}
+if(!db||!db.bases) db=emptyDB();
+upgrade(db);
+function save(quiet){localStorage.setItem(KEY,JSON.stringify(db));if(!quiet&&typeof Sync!=='undefined')Sync.changed()}
+save(true);
+function baseById(id){return db.bases.find(b=>b.id===id)}
+function isAd(b){return !!b&&b.kind==='ad'}
+const catRank=c=>{const i=CATS.indexOf(c);return i<0?99:i};
+
+// 古いデータの補完と、親のない広告をイベントの広告セットに紐づける
+function upgrade(d){
+  d.settings=d.settings||{};d.settings.budget=d.settings.budget||{};
+  for(const b of d.bases){
+    if(!b.kind) b.kind=b.cat==='告知・広告'?'ad':'event';
+    b.ads=b.ads||[];b.digits=b.digits||[];b.days=b.days||[];b.withBases=b.withBases||[];
+    if(b.short==null) b.short='';
+  }
+  const bb=id=>d.bases.find(b=>b.id===id);
+  const used=new Set(d.events.filter(e=>e.parent).map(e=>e.parent+'|'+e.baseId+'|'+e.date));
+  const byDate={};for(const e of d.events)(byDate[e.date]=byDate[e.date]||[]).push(e);
+  for(const a of d.events){
+    if(a.parent) continue; const ab=bb(a.baseId); if(!ab||ab.kind!=='ad') continue;
+    let best=null,score=-1;
+    for(const off of [0,-1,1]){
+      for(const p of (byDate[addDays(a.date,-off)]||[])){
+        const pb=bb(p.baseId); if(!pb||pb.kind==='ad'||p.parent) continue;
+        const item=(pb.ads||[]).find(x=>x.baseId===a.baseId&&(x.offset||0)===off); if(!item) continue;
+        if(used.has(p.id+'|'+a.baseId+'|'+a.date)) continue;
+        const s=((item.memo||'')===(a.memo||'')?2:1)+(off===0?0.5:0);
+        if(s>score){score=s;best=p}
+      }
+    }
+    if(best){a.parent=best.id;used.add(best.id+'|'+a.baseId+'|'+a.date)}
+  }
+  // 店休日は回数で縛らず自分で指定する（2026-12-19 決定）。1回だけ外す
+  if(!d.settings.closeFree){
+    d.rules=d.rules.filter(r=>!(r.type==='count'&&r.members.length===1&&(bb(r.members[0])||{}).name==='店休日'));
+    d.settings.closeFree=true;
+  }
+  d.version=2;
+}
+
+/* ========= ルールチェック ========= */
+function countOf(r,list){
+  if(!r.runAsOne) return list.length;
+  const ds=[...new Set(list.map(e=>e.date))].sort();
+  return ds.filter((d,i)=>i===0||addDays(ds[i-1],1)!==d).length;
+}
+const isZorome=d=>{const m=parse(d).getMonth()+1,n=parse(d).getDate();return m===n||/^(\d)\1*$/.test(String(m)+String(n))};
+function computeIssues(events){
+  const ev={}, week={}, month={};
+  const push=(o,k,x)=>{(o[k]=o[k]||[]).push(x)};
+  for(const r of db.rules.filter(r=>r.on)){
+    if(r.type==='count'){
+      const groups={};
+      for(const e of events.filter(e=>r.members.includes(e.baseId))){const k=r.unit==='week'?mondayOf(e.date):e.date.slice(0,7);push(groups,k,e)}
+      for(const [k,list] of Object.entries(groups)){
+        const n=countOf(r,list);
+        if(r.max!=null&&n>r.max){
+          const msg=`${r.name}は${r.unit==='week'?'週':'月'}${r.max}回まで（${n}回）`;
+          push(r.unit==='week'?week:month,k,{lv:'red',msg,rule:r.id});
+          list.forEach(e=>push(ev,e.id,{lv:'red',msg,kind:'count'}));
+        }
+      }
+    }else if(r.type==='nextday'){
+      for(const e of events.filter(e=>e.baseId===r.a)){
+        const nd=addDays(e.date,1);
+        if(events.some(x=>x.baseId===r.a&&x.date===nd)) continue;
+        if(!events.some(x=>x.baseId===r.b&&x.date===nd)) push(ev,e.id,{lv:'red',kind:'nextday',msg:`翌日（${md(nd)}）に${(baseById(r.b)||{}).name||'?'}がありません`});
+      }
+    }
+  }
+  for(const e of events){
+    const b=baseById(e.baseId); if(!b) continue;
+    if(b.digits.length||b.days.length||b.withBases.length||b.zorome){
+      const d=parse(e.date).getDate();
+      const ok=b.digits.includes(d%10)||b.days.includes(d)||(b.zorome&&isZorome(e.date))||events.some(x=>x.date===e.date&&b.withBases.includes(x.baseId));
+      if(!ok) push(ev,e.id,{lv:'yel',kind:'day',msg:`${b.name}は基本「${dayRuleText(b)}」です`});
+    }
+    if(events.some(x=>x!==e&&x.date===e.date&&x.baseId===e.baseId&&(x.memo||'')===(e.memo||'')&&x.id<e.id)) push(ev,e.id,{lv:'yel',kind:'dup',msg:'同じ日に同じものが重複しています'});
+  }
+  return {ev,week,month};
+}
+function dayRuleText(b){
+  const p=[];
+  if(b.digits.length) p.push(b.digits.map(x=>`${x}のつく日`).join('・'));
+  if(b.days.length) p.push(b.days.map(x=>`${x}日`).join('・'));
+  if(b.zorome) p.push('ゾロ目の日');
+  if(b.withBases.length) p.push(b.withBases.map(id=>(baseById(id)||{}).name+'の日').join('・'));
+  return p.join('、');
+}
+const lvOf=l=>!l||!l.length?'':l.some(x=>x.lv==='red')?'red':'yel';
+const rulesOf=b=>db.rules.filter(r=>r.on&&(r.type==='count'?r.members.includes(b.id):(r.a===b.id||r.b===b.id)));
+function rangeText(r){if(r.min!=null&&r.max!=null)return r.min===r.max?`${r.max}`:`${r.min}〜${r.max}`;if(r.max!=null)return `${r.max}`;if(r.min!=null)return `${r.min}以上`;return '-'}
+function rangeWords(r){if(r.min!=null&&r.max!=null)return r.min===r.max?`ちょうど${r.max}回`:`${r.min}〜${r.max}回`;if(r.max!=null)return `${r.max}回まで`;if(r.min!=null)return `${r.min}回以上`;return '回数制限なし'}
+function ruleText(r){
+  if(r.type==='nextday') return `${(baseById(r.a)||{}).name||'?'}の翌日に${(baseById(r.b)||{}).name||'?'}`;
+  const names=r.members.map(id=>(baseById(id)||{}).name).filter(Boolean).join('＋');
+  return `${names}${r.members.length>1?'を合わせて':'は'}${r.unit==='week'?'週（月曜起算）':'月'}${rangeWords(r)}${r.runAsOne?'（連続した日は1回）':''}`;
+}
+const shortName=b=>(b&&b.short)||String((b&&b.name)||'?').replace(/[（(].*$/,'').slice(0,4);
+const offText=o=>o===-1?'前日':o===1?'翌日':'当日';
+
+/* ========= 画面状態 ========= */
+let tab='cal', mode='month';
+let cur=(()=>{const t=today().slice(0,7);const ms=db.events.map(e=>e.date.slice(0,7));return ms.includes(t)||!ms.length?t:ms.sort()[0]})();
+let wcur=mondayOf(cur===today().slice(0,7)?today():cur+'-01');
+const $=s=>document.querySelector(s);
+const view=$('#view');
+function monthDays(mk){const[y,m]=mk.split('-').map(Number);const last=new Date(y,m,0).getDate();return Array.from({length:last},(_,i)=>`${mk}-${pad(i+1)}`)}
+function weeksOf(mk){const days=monthDays(mk);const ws=[];let s=mondayOf(days[0]);while(s<=days[days.length-1]){ws.push(s);s=addDays(s,7)}return ws}
+function shiftMonth(mk,n){const[y,m]=mk.split('-').map(Number);return ymd(new Date(y,m-1+n,1)).slice(0,7)}
+const childrenOf=id=>db.events.filter(e=>e.parent===id);
+function mainEventsOn(d){return db.events.filter(e=>e.date===d&&!e.parent&&!isAd(baseById(e.baseId))&&!(baseById(e.baseId)||{}).weekly).sort((a,b)=>{const A=baseById(a.baseId)||{},B=baseById(b.baseId)||{};return catRank(A.cat)-catRank(B.cat)||db.bases.indexOf(A)-db.bases.indexOf(B)})}
+function looseAdsOn(d){return db.events.filter(e=>e.date===d&&!e.parent&&isAd(baseById(e.baseId)))}
+function weeklyOf(w){return db.events.filter(e=>e.date>=w&&e.date<=addDays(w,6)&&(baseById(e.baseId)||{}).weekly)}
+
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  const cal=tab==='cal'&&db.bases.length;
+  $('#prev').style.visibility=$('#next').style.visibility=cal?'visible':'hidden';
+  if(tab==='cal'){const[y,m]=cur.split('-');$('#title').textContent=mode==='month'?`${y}年${Number(m)}月`:`${md(wcur)}〜${md(addDays(wcur,6))}`}
+  else $('#title').textContent=({base:'イベントと広告',rule:'ルール',set:'設定'})[tab];
+  $('#fab').style.display=tab==='set'||(tab==='cal'&&!db.bases.length)?'none':'block';
+  ({cal:renderCal,base:renderBases,rule:renderRules,set:renderSet})[tab]();
+}
+
+/* ---------- カレンダー ---------- */
+function summaryHTML(mk,iss){
+  const inMonth=db.events.filter(e=>e.date.startsWith(mk));
+  let b='';
+  for(const r of db.rules.filter(r=>r.on&&r.type==='count'&&r.unit==='month')){
+    const n=countOf(r,inMonth.filter(e=>r.members.includes(e.baseId)));
+    const cls=(r.max!=null&&n>r.max)?'red':(r.min!=null&&n<r.min)?'yel':'ok';
+    b+=`<span class="bdg ${cls}">${esc(r.name)} ${n}/${rangeText(r)}</span>`;
+  }
+  const nRed=inMonth.filter(e=>lvOf(iss.ev[e.id])==='red').length, nYel=inMonth.filter(e=>lvOf(iss.ev[e.id])==='yel').length;
+  const cost=inMonth.reduce((s,e)=>s+Number(e.cost!=null?e.cost:((baseById(e.baseId)||{}).cost||0)),0);
+  const bud=db.settings.budget[mk];
+  return `<div class="card"><div class="row"><div class="grow badges">${b}${nRed?`<span class="bdg red">違反 ${nRed}</span>`:''}${nYel?`<span class="bdg yel">注意 ${nYel}</span>`:''}${!nRed&&!nYel?'<span class="bdg ok">違反なし</span>':''}</div><button class="iconbtn" id="menu" aria-label="メニュー">⋯</button></div>
+  <div class="muted" style="margin-top:6px">${Number(mk.slice(5))}月の広告費 <b style="color:${bud!=null&&cost>bud?'var(--red)':'inherit'}">${yen(cost)}</b>${bud!=null?` / 予算 ${yen(bud)}`:''}</div></div>`;
+}
+function renderCal(){
+  if(!db.bases.length){
+    view.innerHTML=`<div class="card"><b>はじめに</b><div class="muted" style="margin:6px 0">データのファイル（.json または .txt）を読み込むと、イベント・ルール・予定が入ります。データはこの端末の中だけに保存されます。</div>
+      <label class="btn">データを読み込む<input type="file" id="imp0" accept=".json,.txt,application/json,text/plain" style="display:none"></label><div id="imp0Msg"></div>
+      <button class="btn gray" id="blank">空のまま始める</button></div>`;
+    $('#imp0').onchange=ev=>{const f=ev.target.files[0];if(!f)return;importFile(f,ok=>ok?render():$('#imp0Msg').innerHTML='<div class="msg red">このファイルは読み込めません</div>')};
+    $('#blank').onclick=()=>{tab='base';render()};
+    return;
+  }
+  const iss=computeIssues(db.events);
+  let h=`<div class="seg"><button data-mode="month" class="${mode==='month'?'on':''}">月</button><button data-mode="week" class="${mode==='week'?'on':''}">週</button></div>`;
+  h+=summaryHTML(mode==='month'?cur:addDays(wcur,3).slice(0,7),iss);
+  h+=mode==='month'?monthHTML(cur,iss):weekHTML(wcur,iss);
+  view.innerHTML=h;
+  view.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.mode===mode) return;
+    mode=b.dataset.mode;
+    if(mode==='week') wcur=mondayOf(cur===today().slice(0,7)?today():cur+'-01'); else cur=addDays(wcur,3).slice(0,7);
+    render();
+  });
+  view.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const d=b.dataset.day;wcur=mondayOf(d);mode='week';cur=addDays(wcur,3).slice(0,7);render();const el=document.getElementById('d'+d);el&&el.scrollIntoView&&el.scrollIntoView({block:'center'})});
+  view.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openEventSheet({date:b.dataset.add}));
+  view.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>openEventSheet(db.events.find(e=>e.id===b.dataset.ev)));
+  view.querySelectorAll('[data-img]').forEach(b=>b.onclick=()=>openImage(b.dataset.img));
+  $('#menu').onclick=openMenu;
+}
+function monthHTML(mk,iss){
+  let h='<div class="grid">'+['月','火','水','木','金','土','日'].map((w,i)=>`<div class="gh ${i===5?'sat':i===6?'sun':''}">${w}</div>`).join('');
+  const t=today();
+  for(const w of weeksOf(mk)){
+    const wred=!!iss.week[w];
+    for(let i=0;i<7;i++){
+      const d=addDays(w,i), dt=parse(d), wd=dt.getDay(), hn=holiday(d);
+      const evs=mainEventsOn(d);
+      const lv=lvOf(db.events.filter(e=>e.date===d).flatMap(e=>iss.ev[e.id]||[]));
+      const tags=evs.slice(0,3).map(e=>{const b=baseById(e.baseId);return `<span class="tg" style="background:${b.color}">${esc(shortName(b))}</span>`}).join('');
+      h+=`<button class="cell ${d.startsWith(mk)?'':'out'} ${wred?'wred':''} ${d===t?'today':''}" data-day="${d}" aria-label="${md(d)}"><div class="dn ${wd===0||hn?'sun':wd===6?'sat':''}"><span>${dt.getDate()}</span>${lv?`<span class="dot ${lv}"></span>`:''}</div>${tags}${evs.length>3?`<div class="more">+${evs.length-3}</div>`:''}</button>`;
+    }
+  }
+  return h+'</div><div class="muted" style="margin:8px 2px">日付を押すとその週を開きます。赤い点は違反、黄色は注意、赤い下線は週の上限超えです。</div>';
+}
+function adLine(e){
+  const ch=childrenOf(e.id);
+  if(!ch.length) return '';
+  return `<div class="ad">📣 ${ch.map(c=>{const b=baseById(c.baseId);const off=c.date<e.date?'前日 ':c.date>e.date?'翌日 ':'';return esc(off+shortName(b)+(c.memo?`（${c.memo}）`:''))}).join('・')}</div>`;
+}
+function weekHTML(w,iss){
+  const wEv=db.events.filter(e=>e.date>=w&&e.date<=addDays(w,6));
+  let b='';
+  for(const r of db.rules.filter(r=>r.on&&r.type==='count'&&r.unit==='week')){
+    const n=countOf(r,wEv.filter(e=>r.members.includes(e.baseId)));
+    const cls=(r.max!=null&&n>r.max)?'red':(r.min!=null&&n<r.min)?'yel':'';
+    b+=`<span class="bdg ${cls}">${esc(r.name)} ${n}/${rangeText(r)}</span>`;
+  }
+  const wk=weeklyOf(w);
+  let h=`<div class="card"><div class="wk"><div class="badges">${b}</div><button class="sbtn" data-img="${w}">画像</button></div>`;
+  if(wk.length) h+=`<div class="wkinfo">${wk.map(e=>`<div data-ev="${e.id}" style="cursor:pointer"><b>${esc((baseById(e.baseId)||{}).name)}</b> ${esc(e.memo)}</div>`).join('')}</div>`;
+  for(let i=0;i<7;i++){
+    const d=addDays(w,i), dt=parse(d), wd=dt.getDay(), hn=holiday(d);
+    const evs=mainEventsOn(d), loose=looseAdsOn(d);
+    h+=`<div class="day ${wd===0||hn?'sun':wd===6?'sat':''}" id="d${d}"><div class="dlab"><div class="n">${dt.getDate()}</div><div class="w">${WD[wd]}</div>${hn?`<div class="h">${esc(hn)}</div>`:''}</div><div class="evs">`;
+    for(const e of evs){
+      const b=baseById(e.baseId)||{name:'(削除済み)',color:'#999'};
+      const l=[...(iss.ev[e.id]||[]),...childrenOf(e.id).flatMap(c=>iss.ev[c.id]||[])];const lv=lvOf(l);
+      const top=l.find(x=>x.lv==='red')||l[0];
+      h+=`<button class="ev ${lv}" data-ev="${e.id}" style="border-left-color:${b.color}"><div class="t">${esc(b.name)}</div>${e.memo?`<div class="m">${esc(e.memo)}</div>`:''}${adLine(e)}${lv?`<div class="warn">⚠ ${esc(top.msg)}</div>`:''}</button>`;
+    }
+    if(loose.length) h+=`<div class="loose">${loose.map(e=>{const b=baseById(e.baseId);const lv=lvOf(iss.ev[e.id]);return `<button class="lad" data-ev="${e.id}" style="${lv==='red'?'color:var(--red)':''}">📣 ${esc(shortName(b)+(e.memo?`（${e.memo}）`:''))}</button>`}).join('')}</div>`;
+    if(!evs.length&&!loose.length) h+='<div class="empty">―</div>';
+    h+=`</div><button class="add" data-add="${d}" aria-label="${md(d)}に追加">＋</button></div>`;
+  }
+  return h+'</div>';
+}
+
+/* ---------- シート ---------- */
+function openSheet(html,after){$('#sheet').innerHTML=html;$('#sheet').classList.add('show');$('#ov').classList.add('show');$('#sheet').scrollTop=0;after&&after()}
+function closeSheet(){$('#sheet').classList.remove('show');$('#ov').classList.remove('show');if(typeof Sync!=='undefined')Sync.afterSheet()}
+$('#ov').onclick=closeSheet;
+function basePicker(selId,filter=()=>true){
+  let h='';
+  const cats=[...CATS,...new Set(db.bases.map(b=>b.cat).filter(c=>!CATS.includes(c)))];
+  for(const c of cats){
+    const bs=db.bases.filter(b=>b.cat===c&&filter(b)); if(!bs.length) continue;
+    h+=`<div class="cat">${esc(c)}</div><div class="pick">`+bs.map(b=>`<button type="button" data-b="${b.id}" class="${b.id===selId?'sel':''}">${esc(b.name)}</button>`).join('')+'</div>';
+  }
+  return h;
+}
+
+// 登録・編集（イベントを選ぶと広告セットが付く）
+function openEventSheet(e){
+  if(e.parent){const p=db.events.find(x=>x.id===e.parent);if(p)e=p}
+  const isNew=!e.id;
+  const st={date:e.date,baseId:e.baseId||'',ads:[]};
+  const loadAds=fromBase=>{
+    const b=baseById(st.baseId); st.ads=[];
+    if(!b||isAd(b)) return;
+    if(!isNew&&!fromBase){
+      for(const c of childrenOf(e.id)) st.ads.push({baseId:c.baseId,memo:c.memo||'',offset:Math.round((parse(c.date)-parse(e.date))/864e5),on:true});
+      for(const it of b.ads) if(!st.ads.some(a=>a.baseId===it.baseId&&a.offset===(it.offset||0))) st.ads.push({baseId:it.baseId,memo:it.memo||'',offset:it.offset||0,on:false});
+    }else for(const it of b.ads) st.ads.push({baseId:it.baseId,memo:it.memo||'',offset:it.offset||0,on:true});
+  };
+  loadAds(false);
+  openSheet(`<h3>${isNew?'追加':'編集'}</h3>
+    <label class="f">日付</label><input type="date" id="fDate" value="${st.date}">
+    <label class="f">イベント</label><div id="fPick">${basePicker(st.baseId,b=>!isAd(b))}</div>
+    <details ${isAd(baseById(st.baseId))?'open':''}><summary>広告だけを登録する</summary><div id="fPickAd">${basePicker(st.baseId,b=>isAd(b))}</div></details>
+    <div id="fRules"></div>
+    <div id="fAds"></div>
+    <label class="f">メモ</label><input type="text" id="fMemo" value="${esc(e.memo||'')}" placeholder="機種名・内容など">
+    <details><summary>イベント費（空欄ならイベントの金額）</summary><input type="number" inputmode="numeric" id="fCost" value="${e.cost!=null?e.cost:''}"></details>
+    <div id="fCheck"></div>
+    <button class="btn" id="fSave">登録</button>
+    ${isNew?'':'<button class="btn gray" id="fDel" style="color:var(--red)">削除</button>'}
+    <button class="btn gray" id="fCancel">閉じる</button>`,()=>{
+    const drawAds=()=>{
+      const b=baseById(st.baseId);
+      if(!b||isAd(b)){$('#fAds').innerHTML='';return}
+      let h=`<label class="f">広告セット</label>`;
+      h+=st.ads.map((a,i)=>`<label class="chk"><input type="checkbox" data-ai="${i}" ${a.on?'checked':''}><span class="grow">${esc((baseById(a.baseId)||{name:'?'}).name)}${a.memo?`（${esc(a.memo)}）`:''}<span class="muted"> ${offText(a.offset)}</span></span></label>`).join('')||'<div class="muted">このイベントには広告セットがありません</div>';
+      h+=`<details><summary>＋ 広告を足す</summary><div class="pick" id="fAddAd">${db.bases.filter(isAd).map(x=>`<button type="button" data-na="${x.id}">${esc(x.name)}</button>`).join('')}</div></details>`;
+      $('#fAds').innerHTML=h;
+      $('#fAds').querySelectorAll('[data-ai]').forEach(c=>c.onchange=()=>{st.ads[c.dataset.ai].on=c.checked;check()});
+      $('#fAds').querySelectorAll('[data-na]').forEach(x=>x.onclick=()=>{st.ads.push({baseId:x.dataset.na,memo:'',offset:0,on:true});drawAds();check()});
+    };
+    const check=()=>{
+      st.date=$('#fDate').value;
+      const b=baseById(st.baseId);
+      let rh='';
+      if(b){
+        const rs=rulesOf(b);
+        if(rs.length||dayRuleText(b)) rh=`<label class="f">このイベントのルール</label>`+rs.map(r=>`<div class="rl">・${esc(r.name)}：${esc(ruleText(r))}</div>`).join('')+(dayRuleText(b)?`<div class="rl">・日付の目安：${esc(dayRuleText(b))}</div>`:'');
+        if(b.external) rh+=`<div class="msg yel">日程は外部（組合など）で決まります。決まった日で登録してください。</div>`;
+        if(b.note) rh+=`<div class="muted">${esc(b.note)}</div>`;
+      }
+      $('#fRules').innerHTML=rh;
+      if(!b||!st.date){$('#fCheck').innerHTML='';$('#fSave').disabled=!b;return}
+      const tmp={id:e.id||'__new',date:st.date,baseId:st.baseId,memo:'',cost:null};
+      const kids=isAd(b)?[]:st.ads.filter(a=>a.on).map((a,i)=>({id:'__ad'+i,date:addDays(st.date,a.offset),baseId:a.baseId,memo:a.memo,parent:tmp.id}));
+      const list=db.events.filter(x=>x.id!==tmp.id&&x.parent!==tmp.id).concat([tmp],kids);
+      const all=computeIssues(list).ev;
+      const iss=[...(all[tmp.id]||[]),...kids.flatMap(k=>all[k.id]||[])].map(x=>x.kind==='nextday'&&isNew?{...x,lv:'yel',msg:x.msg+'（続けて登録してください）'}:x);
+      const uniq=[...new Map(iss.map(x=>[x.msg,x])).values()];
+      const red=uniq.some(x=>x.lv==='red');
+      $('#fCheck').innerHTML=uniq.length?uniq.map(x=>`<div class="msg ${x.lv}">${x.lv==='red'?'違反：':'注意：'}${esc(x.msg)}</div>`).join(''):`<div class="msg ok">ルールOK</div>`;
+      $('#fSave').className='btn'+(red?' red':'');
+      $('#fSave').textContent=red?'違反を承知で登録':(isNew?'登録':'保存');
+      $('#fSave').disabled=false;
+    };
+    const pick=id=>{st.baseId=id;document.querySelectorAll('#fPick [data-b],#fPickAd [data-b]').forEach(x=>x.classList.toggle('sel',x.dataset.b===id));loadAds(true);drawAds();check()};
+    document.querySelectorAll('#fPick [data-b],#fPickAd [data-b]').forEach(btn=>btn.onclick=()=>pick(btn.dataset.b));
+    $('#fDate').onchange=check;
+    drawAds();check();
+    $('#fSave').onclick=()=>{
+      if(!st.baseId||!$('#fDate').value) return;
+      const cv=$('#fCost').value.trim();
+      const obj={id:e.id||uid(),date:$('#fDate').value,baseId:st.baseId,memo:$('#fMemo').value.trim(),cost:cv===''?null:Number(cv)};
+      if(isNew) db.events.push(obj); else Object.assign(db.events.find(x=>x.id===e.id),obj);
+      db.events=db.events.filter(x=>x.parent!==obj.id);
+      if(!isAd(baseById(obj.baseId))) for(const a of st.ads.filter(a=>a.on)) db.events.push({id:uid(),date:addDays(obj.date,a.offset),baseId:a.baseId,memo:a.memo,cost:null,parent:obj.id});
+      save();closeSheet();
+      cur=obj.date.slice(0,7); if(mode==='week') wcur=mondayOf(obj.date);
+      render();
+    };
+    if(!isNew){let armed=false;$('#fDel').onclick=ev=>{if(!armed){armed=true;ev.target.textContent='もう一度押すと削除（広告セットも消えます）';return}db.events=db.events.filter(x=>x.id!==e.id&&x.parent!==e.id);save();closeSheet();render()}}
+    $('#fCancel').onclick=closeSheet;
+  });
+}
+
+function openMenu(){
+  const mk=mode==='month'?cur:addDays(wcur,3).slice(0,7);
+  openSheet(`<h3>${Number(mk.slice(5))}月のメニュー</h3>
+    <button class="btn gray" id="mAuto">日付の決まったイベントを自動で入れる</button>
+    <button class="btn gray" id="mBud">広告費の予算を決める</button>
+    <button class="btn gray" id="mImg">${mode==='week'?'この週':'今週'}の画像を作る</button>
+    <button class="btn gray" id="mC">閉じる</button>`,()=>{
+    $('#mAuto').onclick=()=>openAuto(mk);
+    $('#mBud').onclick=()=>openBudget(mk);
+    $('#mImg').onclick=()=>openImage(mode==='week'?wcur:mondayOf(mk===today().slice(0,7)?today():mk+'-01'));
+    $('#mC').onclick=closeSheet;
+  });
+}
+function openBudget(mk){
+  const v=db.settings.budget[mk];
+  openSheet(`<h3>${Number(mk.slice(5))}月の広告費予算</h3><input type="number" inputmode="numeric" id="bud" value="${v!=null?v:''}" placeholder="円"><button class="btn" id="bSave">保存</button><button class="btn gray" id="bC">閉じる</button>`,()=>{
+    $('#bSave').onclick=()=>{const t=$('#bud').value.trim();if(t==='')delete db.settings.budget[mk];else db.settings.budget[mk]=Number(t);save();closeSheet();render()};
+    $('#bC').onclick=closeSheet;
+  });
+}
+function autoTargets(b,mk){
+  return monthDays(mk).filter(d=>{const n=parse(d).getDate();return b.digits.includes(n%10)||b.days.includes(n)||(b.zorome&&isZorome(d))||db.events.some(x=>x.date===d&&b.withBases.includes(x.baseId))});
+}
+function addWithAds(date,b){
+  const id=uid();db.events.push({id,date,baseId:b.id,memo:'',cost:null});
+  if(!isAd(b)) for(const a of b.ads) db.events.push({id:uid(),date:addDays(date,a.offset||0),baseId:a.baseId,memo:a.memo||'',cost:null,parent:id});
+}
+function openAuto(mk){
+  const cand=db.bases.filter(b=>b.digits.length||b.days.length||b.withBases.length||b.zorome);
+  let h=`<h3>自動で入れる（${Number(mk.slice(5))}月）</h3><div class="muted">日付の目安があるものを該当日に入れます。広告セットも一緒に付きます。登録済みの日は飛ばします。</div>`;
+  for(const b of cand){
+    const t=autoTargets(b,mk).filter(d=>!db.events.some(x=>x.date===d&&x.baseId===b.id));
+    h+=`<label class="chk"><input type="checkbox" data-ab="${b.id}" ${b.autoPlace&&t.length?'checked':''} ${t.length?'':'disabled'}><span class="sw" style="background:${b.color}"></span><span class="grow">${esc(b.name)}<br><span class="muted">${t.length?t.map(d=>Number(d.slice(8))+'日').join('・'):'追加なし'}</span></span></label>`;
+  }
+  h+=`<button class="btn" id="aGo">入れる</button><button class="btn gray" id="aC">閉じる</button>`;
+  openSheet(h,()=>{
+    $('#aGo').onclick=()=>{
+      document.querySelectorAll('[data-ab]:checked').forEach(c=>{const b=baseById(c.dataset.ab);for(const d of autoTargets(b,mk)) if(!db.events.some(x=>x.date===d&&x.baseId===b.id)) addWithAds(d,b)});
+      save();closeSheet();render();
+    };
+    $('#aC').onclick=closeSheet;
+  });
+}
+
+/* ---------- イベント（ベース） ---------- */
+function renderBases(){
+  let h='<div class="muted" style="margin:0 2px 8px">イベントごとにルールと広告セットを決めておくと、登録したときに自動で付きます。</div>';
+  const cats=[...CATS,...new Set(db.bases.map(b=>b.cat).filter(c=>!CATS.includes(c)))];
+  for(const c of cats){
+    const bs=db.bases.filter(b=>b.cat===c&&!isAd(b)); if(!bs.length) continue;
+    h+=`<div class="h2">${esc(c)}</div><div class="card list">`+bs.map(b=>{
+      const rs=rulesOf(b).map(r=>r.name);const ad=b.ads.map(a=>shortName(baseById(a.baseId))+(a.offset?`(${offText(a.offset)})`:''));
+      return `<div class="it" data-base="${b.id}"><span class="sw" style="background:${b.color}"></span><div class="grow"><div>${esc(b.name)}${b.external?' 🔒':''}</div><div class="muted">${[rs.length?'ルール: '+esc(rs.join('・')):'',ad.length?'広告: '+esc(ad.join('・')):'',dayRuleText(b)?'目安: '+esc(dayRuleText(b)):''].filter(Boolean).join('<br>')||'ルール・広告なし'}</div></div><span class="muted">›</span></div>`}).join('')+'</div>';
+  }
+  const ads=db.bases.filter(isAd);
+  if(ads.length) h+=`<div class="h2">広告の種類</div><div class="card list">`+ads.map(b=>`<div class="it" data-base="${b.id}"><span class="sw" style="background:${b.color}"></span><div class="grow">${esc(b.name)}${b.note?`<div class="muted">${esc(b.note)}</div>`:''}</div><span class="muted">›</span></div>`).join('')+'</div>';
+  if(!db.bases.length) h+='<div class="card muted">右下の＋からイベントと広告を追加できます。</div>';
+  view.innerHTML=h;
+  view.querySelectorAll('[data-base]').forEach(r=>r.onclick=()=>openBaseSheet(baseById(r.dataset.base)));
+}
+function openBaseSheet(b,asAd){
+  const isNew=!b; b=b||{id:uid(),name:'',short:'',cat:asAd?'告知・広告':CATS[0],kind:asAd?'ad':'event',color:'#2563eb',cost:0,digits:[],days:[],zorome:false,withBases:[],autoPlace:false,external:false,weekly:false,note:'',ads:[]};
+  const used=db.events.filter(e=>e.baseId===b.id).length;
+  const ads=b.ads.map(a=>({...a,offset:a.offset||0}));
+  const cRules=db.rules.filter(r=>r.type==='count');
+  const catOpts=[...CATS,...new Set(db.bases.map(x=>x.cat).filter(c=>!CATS.includes(c)))];
+  openSheet(`<h3>${isNew?'追加':esc(b.name)}</h3>
+   <div class="seg" id="bkind"><button type="button" data-k="event" class="${b.kind!=='ad'?'on':''}">イベント</button><button type="button" data-k="ad" class="${b.kind==='ad'?'on':''}">広告</button></div>
+   <div class="two"><div><label class="f">名前</label><input type="text" id="bn" value="${esc(b.name)}"></div><div style="flex:.55"><label class="f">短い名前</label><input type="text" id="bsh" value="${esc(b.short)}" placeholder="月表示用"></div></div>
+   <div class="two"><div><label class="f">区分</label><select id="bc">${catOpts.map(c=>`<option ${c===b.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div style="flex:.4"><label class="f">色</label><input type="color" id="bco" value="${b.color}" style="width:100%;height:42px;border:0;background:none"></div></div>
+   <div id="evOnly">
+     <label class="f">ルール（このイベントを数えるもの）</label>
+     <div>${cRules.map(r=>`<label class="chk"><input type="checkbox" data-rm="${r.id}" ${r.members.includes(b.id)?'checked':''}><span class="grow">${esc(r.name)}<span class="muted"> ${r.unit==='week'?'週':'月'}${rangeWords(r)}</span></span></label>`).join('')||'<div class="muted">ルールはまだありません</div>'}</div>
+     <label class="f">広告セット（登録すると自動で付く）</label>
+     <div id="bads"></div>
+     <details><summary>＋ 広告を足す</summary><div class="pick" id="baddpick">${db.bases.filter(isAd).map(x=>`<button type="button" data-na="${x.id}">${esc(x.name)}</button>`).join('')||'<span class="muted">先に「広告の種類」を登録してください</span>'}</div></details>
+   </div>
+   <details><summary>日付の目安・費用・その他</summary>
+     <label class="f">末尾の数字（例 5 → 5・15・25日）</label><input type="text" id="bdig" value="${b.digits.join(',')}">
+     <label class="f">日にち（例 11,22）</label><input type="text" id="bdays" value="${b.days.join(',')}">
+     <label class="chk"><input type="checkbox" id="bzo" ${b.zorome?'checked':''}>ゾロ目の日（1/1・1/11・11/11・12/12など）</label>
+     <label class="f">このイベントと同じ日ならOK</label><div class="pick" id="bwith">${db.bases.filter(x=>x.id!==b.id&&!isAd(x)).map(x=>`<button type="button" data-w="${x.id}" class="${b.withBases.includes(x.id)?'sel':''}">${esc(x.name)}</button>`).join('')}</div>
+     <label class="f">イベント費（1回・円）</label><input type="number" inputmode="numeric" id="bcost" value="${b.cost||0}">
+     <label class="chk"><input type="checkbox" id="bauto" ${b.autoPlace?'checked':''}>自動で入れるとき最初からチェック</label>
+     <label class="chk"><input type="checkbox" id="bext" ${b.external?'checked':''}>日程は外部で決まる（組合など）</label>
+     <label class="chk"><input type="checkbox" id="bwk" ${b.weekly?'checked':''}>週単位の項目（週の欄にまとめて表示）</label>
+     <label class="f">メモ</label><input type="text" id="bnote" value="${esc(b.note)}">
+   </details>
+   <button class="btn" id="bS">保存</button>
+   ${isNew?'':`<button class="btn gray" id="bD" style="color:var(--red)">削除${used?`（登録${used}件も消えます）`:''}</button>`}
+   <button class="btn gray" id="bC">閉じる</button>`,()=>{
+    let kind=b.kind||'event';
+    const showKind=()=>{$('#evOnly').style.display=kind==='ad'?'none':'block';$('#bkind').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.k===kind))};
+    $('#bkind').querySelectorAll('button').forEach(x=>x.onclick=()=>{kind=x.dataset.k;if(kind==='ad')$('#bc').value='告知・広告';showKind()});
+    showKind();
+    const drawAds=()=>{
+      $('#bads').innerHTML=ads.map((a,i)=>`<div class="adrow"><span class="small" style="width:30%">${esc((baseById(a.baseId)||{name:'?'}).name)}</span><input type="text" data-am="${i}" value="${esc(a.memo||'')}" placeholder="内容" style="flex:1"><select data-ao="${i}"><option value="-1" ${a.offset===-1?'selected':''}>前日</option><option value="0" ${a.offset===0?'selected':''}>当日</option><option value="1" ${a.offset===1?'selected':''}>翌日</option></select><button type="button" class="x" data-ax="${i}" aria-label="外す">✕</button></div>`).join('')||'<div class="muted">なし</div>';
+      $('#bads').querySelectorAll('[data-am]').forEach(x=>x.oninput=()=>ads[x.dataset.am].memo=x.value);
+      $('#bads').querySelectorAll('[data-ao]').forEach(x=>x.onchange=()=>ads[x.dataset.ao].offset=Number(x.value));
+      $('#bads').querySelectorAll('[data-ax]').forEach(x=>x.onclick=()=>{ads.splice(Number(x.dataset.ax),1);drawAds()});
+    };
+    drawAds();
+    $('#baddpick').querySelectorAll('[data-na]').forEach(x=>x.onclick=()=>{ads.push({baseId:x.dataset.na,memo:'',offset:0});drawAds()});
+    $('#bwith').querySelectorAll('[data-w]').forEach(x=>x.onclick=()=>x.classList.toggle('sel'));
+    const nums=s=>s.split(/[,、\s]+/).filter(x=>x!=='').map(Number).filter(n=>!isNaN(n));
+    $('#bS').onclick=()=>{
+      const name=$('#bn').value.trim(); if(!name){$('#bn').focus();return}
+      Object.assign(b,{name,short:$('#bsh').value.trim(),kind,cat:$('#bc').value,color:$('#bco').value,cost:Number($('#bcost').value||0),
+        digits:nums($('#bdig').value).filter(n=>n>=0&&n<=9),days:nums($('#bdays').value).filter(n=>n>=1&&n<=31),zorome:$('#bzo').checked,
+        withBases:[...$('#bwith').querySelectorAll('.sel')].map(x=>x.dataset.w),autoPlace:$('#bauto').checked,external:$('#bext').checked,weekly:$('#bwk').checked,
+        note:$('#bnote').value.trim(),ads:kind==='ad'?[]:ads.map(a=>({baseId:a.baseId,memo:a.memo||'',offset:a.offset||0}))});
+      if(kind!=='ad') document.querySelectorAll('[data-rm]').forEach(c=>{const r=db.rules.find(x=>x.id===c.dataset.rm);const has=r.members.includes(b.id);if(c.checked&&!has)r.members.push(b.id);if(!c.checked&&has)r.members=r.members.filter(m=>m!==b.id)});
+      if(isNew) db.bases.push(b); save(); closeSheet(); render();
+    };
+    if(!isNew){let armed=false;$('#bD').onclick=ev=>{if(!armed){armed=true;ev.target.textContent='もう一度押すと削除';return}
+      const ids=new Set(db.events.filter(e=>e.baseId===b.id).map(e=>e.id));
+      db.events=db.events.filter(e=>!ids.has(e.id)&&!ids.has(e.parent));
+      db.bases=db.bases.filter(x=>x.id!==b.id);
+      db.rules.forEach(r=>{r.members=r.members.filter(m=>m!==b.id)});
+      db.bases.forEach(x=>{x.withBases=x.withBases.filter(m=>m!==b.id);x.ads=x.ads.filter(a=>a.baseId!==b.id)});
+      save();closeSheet();render()}}
+    $('#bC').onclick=closeSheet;
+  });
+}
+
+/* ---------- ルール ---------- */
+function renderRules(){
+  let h='<div class="muted" style="margin:0 2px 8px">同じ枠を使うイベントは1つのルールにまとめます。週は月曜起算です。</div><div class="card list">';
+  h+=db.rules.map(r=>`<div class="it" data-rule="${r.id}"><div class="grow"><div><b>${esc(r.name)}</b>${r.on?'':' <span class="bdg">停止中</span>'}</div><div class="muted">${esc(ruleText(r))}${r.note?'<br>'+esc(r.note):''}</div></div><span class="muted">›</span></div>`).join('')||'<div class="muted">ルールはまだありません</div>';
+  view.innerHTML=h+'</div>';
+  view.querySelectorAll('[data-rule]').forEach(x=>x.onclick=()=>openRuleSheet(db.rules.find(r=>r.id===x.dataset.rule)));
+}
+function openRuleSheet(r){
+  const isNew=!r; r=r||{id:uid(),name:'',type:'count',unit:'week',min:null,max:1,members:[],a:'',b:'',note:'',on:true,runAsOne:false};
+  const opt=sel=>db.bases.filter(b=>!isAd(b)).map(b=>`<option value="${b.id}" ${b.id===sel?'selected':''}>${esc(b.name)}</option>`).join('');
+  openSheet(`<h3>${isNew?'ルール追加':esc(r.name)}</h3>
+   <label class="f">名前</label><input type="text" id="rn" value="${esc(r.name)}">
+   <div class="seg" id="rt" style="margin-top:12px"><button type="button" data-t="count" class="${r.type==='count'?'on':''}">回数</button><button type="button" data-t="nextday" class="${r.type==='nextday'?'on':''}">翌日セット</button></div>
+   <div id="rCount">
+     <div class="two"><div><label class="f">単位</label><select id="ru"><option value="week" ${r.unit==='week'?'selected':''}>週（月曜起算）</option><option value="month" ${r.unit==='month'?'selected':''}>月</option></select></div>
+     <div style="flex:.5"><label class="f">最低</label><input type="number" id="rmin" value="${r.min??''}" placeholder="なし"></div><div style="flex:.5"><label class="f">上限</label><input type="number" id="rmax" value="${r.max??''}" placeholder="なし"></div></div>
+     <label class="chk"><input type="checkbox" id="rrun" ${r.runAsOne?'checked':''}>連続した日は1回と数える（連休の店休日など）</label>
+     <label class="f">同じ枠で数えるイベント</label><div id="rmem">${basePicker('',b=>!isAd(b))}</div>
+   </div>
+   <div id="rNext"><label class="f">この日に入れたら</label><select id="ra">${opt(r.a)}</select><label class="f">翌日に必要なもの</label><select id="rb">${opt(r.b)}</select></div>
+   <label class="f">メモ</label><input type="text" id="rnote" value="${esc(r.note)}">
+   <label class="chk"><input type="checkbox" id="ron" ${r.on?'checked':''}>このルールを使う</label>
+   <button class="btn" id="rS">保存</button>${isNew?'':'<button class="btn gray" id="rD" style="color:var(--red)">削除</button>'}<button class="btn gray" id="rC">閉じる</button>`,()=>{
+    let type=r.type;
+    $('#rmem').querySelectorAll('[data-b]').forEach(x=>{x.classList.toggle('sel',r.members.includes(x.dataset.b));x.onclick=()=>x.classList.toggle('sel')});
+    const sw=()=>{$('#rCount').style.display=type==='count'?'block':'none';$('#rNext').style.display=type==='count'?'none':'block';$('#rt').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type))};
+    $('#rt').querySelectorAll('button').forEach(x=>x.onclick=()=>{type=x.dataset.t;sw()});sw();
+    const num=v=>v.trim()===''?null:Number(v);
+    $('#rS').onclick=()=>{
+      const name=$('#rn').value.trim(); if(!name){$('#rn').focus();return}
+      Object.assign(r,{name,type,unit:$('#ru').value,min:num($('#rmin').value),max:num($('#rmax').value),runAsOne:$('#rrun').checked,members:[...$('#rmem').querySelectorAll('.sel')].map(x=>x.dataset.b),a:$('#ra').value,b:$('#rb').value,note:$('#rnote').value.trim(),on:$('#ron').checked});
+      if(isNew) db.rules.push(r); save(); closeSheet(); render();
+    };
+    if(!isNew){let armed=false;$('#rD').onclick=ev=>{if(!armed){armed=true;ev.target.textContent='もう一度押すと削除';return}db.rules=db.rules.filter(x=>x.id!==r.id);save();closeSheet();render()}}
+    $('#rC').onclick=closeSheet;
+  });
+}
+
+/* ---------- 読み込み・書き出し ---------- */
+function importFile(f,done){
+  const rd=new FileReader();
+  rd.onload=()=>{try{
+    const txt=String(rd.result).replace(/^\uFEFF/,'');
+    const d=JSON.parse(txt);if(!Array.isArray(d.bases)||!Array.isArray(d.rules)||!Array.isArray(d.events))throw 0;
+    db=d;upgrade(db);save();
+    const ms=db.events.map(e=>e.date.slice(0,7));const t=today().slice(0,7);if(ms.length)cur=ms.includes(t)?t:ms.sort()[0];
+    wcur=mondayOf(cur===t?today():cur+'-01');tab='cal';
+    done(true)}catch(e){done(false)}};
+  rd.readAsText(f,'utf-8');
+}
+async function shareOrDownload(blob,name,title){
+  try{const file=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+/* ---------- 設定 ---------- */
+function renderSet(){
+  view.innerHTML=`<div class="card"><b>データ</b><div class="muted" style="margin:6px 0">データはこの端末のブラウザ内だけに保存されます。別の端末へは「書き出し」→「読み込み」で移します。iPhoneはホーム画面に追加したアイコンから使ってください。</div>
+   <button class="btn" id="exp">書き出し</button>
+   <label class="btn gray">読み込み（.json / .txt）<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" style="display:none"></label>
+   <div id="impMsg"></div></div>
+   <div class="card"><b>自動保存（PC・スマホ共通）</b><div class="muted" style="margin:6px 0">自分のGoogleドライブ（GAS）に自動で保存し、PCとスマホで同じデータを使います。</div>
+   ${Sync.cfg().url?`<div class="msg ${Sync.cfg().err?'yel':'ok'}">${esc(Sync.label())}</div><button class="btn gray" id="syNow">今すぐ同期</button><button class="btn gray" id="syOff">つなぐのをやめる</button>`:`<label class="f">GASのウェブアプリURL</label><input type="text" id="syUrl" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label class="f">合言葉（GASのKEYと同じ）</label><input type="text" id="syKey" autocapitalize="off" autocomplete="off"><button class="btn" id="syGo">つなぐ</button>`}<div id="syMsg"></div></div>
+   <div class="card"><b>週間画像</b><label class="chk"><input type="checkbox" id="imgMemo" ${db.settings.imgMemo?'checked':''}>画像にメモも載せる</label><label class="chk"><input type="checkbox" id="imgAd" ${db.settings.imgAd?'checked':''}>画像に広告も載せる</label></div>
+   <div class="card"><b>初期化</b><div class="muted" style="margin:6px 0">消す前に「書き出し」で控えを取ってください。</div><button class="btn red" id="rst">この端末のデータを全部消す</button></div>
+   <div class="muted small" style="margin:0 4px">イベント ${db.bases.filter(b=>!isAd(b)).length} ／ 広告 ${db.bases.filter(isAd).length} ／ ルール ${db.rules.length} ／ 登録 ${db.events.length}</div>`;
+  $('#exp').onclick=()=>shareOrDownload(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}),`ekimona_events_${today()}.json`,'イベントデータ');
+  $('#imp').onchange=ev=>{const f=ev.target.files[0];if(!f)return;importFile(f,ok=>{if(ok)render();else $('#impMsg').innerHTML='<div class="msg red">このファイルは読み込めません</div>'})};
+  $('#imgMemo').onchange=e=>{db.settings.imgMemo=e.target.checked;save()};
+  if($('#syGo'))$('#syGo').onclick=()=>{const url=$('#syUrl').value.trim(),key=$('#syKey').value.trim();
+    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$('#syMsg').innerHTML='<div class="msg red">GASのURL（https://script.google.com/…/exec）を入れてください</div>';return}
+    if(!key){$('#syMsg').innerHTML='<div class="msg red">合言葉を入れてください</div>';return}
+    $('#syMsg').innerHTML='<div class="msg">つないでいます…</div>';Sync.connect(url,key).then(m=>{$('#syMsg').innerHTML=m})};
+  if($('#syNow'))$('#syNow').onclick=()=>{Sync.pull(true).then(()=>render())};
+  if($('#syOff'))$('#syOff').onclick=e=>{if(e.target.dataset.a!=='1'){e.target.dataset.a='1';e.target.textContent='もう一度押すとやめる（この端末のデータは残ります）';return}Sync.off();render()};
+  $('#imgAd').onchange=e=>{db.settings.imgAd=e.target.checked;save()};
+  let armed=false;
+  $('#rst').onclick=e=>{if(!armed){armed=true;e.target.textContent='もう一度押すと全部消す';return}db=emptyDB();save();tab='cal';render()};
+}
+
+/* ---------- 週間画像 ---------- */
+function drawWeek(w){
+  const W=1080, pad0=48, head=170, gap=12;
+  const rows=[];
+  for(let i=0;i<7;i++){const d=addDays(w,i);rows.push({d,evs:mainEventsOn(d)})}
+  const cv=document.createElement('canvas'); const ctx=cv.getContext('2d');
+  const F='"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif';
+  const withMemo=db.settings.imgMemo, withAd=db.settings.imgAd;
+  const chipH=56, left=170, maxX=W-pad0;
+  ctx.font=`bold 30px ${F}`;
+  for(const r of rows){
+    let x=left,y=0,lines=1;r.chips=[];
+    const items=r.evs.map(e=>{const b=baseById(e.baseId)||{name:'?',color:'#999'};return {label:b.name+(withMemo&&e.memo?`：${e.memo}`:''),color:b.color}});
+    if(withAd) for(const e of db.events.filter(x=>x.date===r.d&&isAd(baseById(x.baseId)))){const b=baseById(e.baseId);items.push({label:shortName(b)+(e.memo?`（${e.memo}）`:''),color:'#94a3b8'})}
+    for(const it of items){
+      const tw=Math.min(ctx.measureText(it.label).width+40,maxX-left);
+      if(x+tw>maxX&&x>left){x=left;y+=chipH+10;lines++}
+      r.chips.push({x,y,w:tw,...it});x+=tw+10;
+    }
+    r.h=Math.max(1,lines)*(chipH+10)+26;
+  }
+  const H=head+rows.reduce((s,r)=>s+r.h+gap,0)+60;
+  cv.width=W;cv.height=H;
+  ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#111827';ctx.fillRect(0,0,W,head-20);
+  ctx.fillStyle='#fff';ctx.font=`bold 52px ${F}`;ctx.textBaseline='middle';
+  ctx.fillText('週間スケジュール',pad0,62);
+  ctx.font=`bold 34px ${F}`;ctx.fillStyle='#cbd5e1';ctx.fillText(`${md(w)} 〜 ${md(addDays(w,6))}`,pad0,118);
+  let y=head;
+  for(const r of rows){
+    const dt=parse(r.d),wd=dt.getDay();
+    ctx.fillStyle='#fff';roundRect(ctx,pad0-24,y,W-2*(pad0-24),r.h,18);ctx.fill();
+    const hn=holiday(r.d);ctx.fillStyle=(wd===0||hn)?'#dc2626':wd===6?'#2563eb':'#111827';
+    ctx.font=`bold 50px ${F}`;ctx.textAlign='center';ctx.fillText(String(dt.getDate()),pad0+50,y+r.h/2-12);
+    ctx.font=`bold 26px ${F}`;ctx.fillText(hn?`(${WD[wd]}・祝)`:`(${WD[wd]})`,pad0+50,y+r.h/2+30);ctx.textAlign='left';
+    if(!r.chips.length){ctx.fillStyle='#9ca3af';ctx.font=`28px ${F}`;ctx.fillText('―',left+10,y+r.h/2)}
+    for(const c of r.chips){
+      const cy=y+13+c.y;
+      ctx.fillStyle=c.color;roundRect(ctx,c.x,cy,c.w,chipH,12);ctx.fill();
+      ctx.save();ctx.beginPath();ctx.rect(c.x,cy,c.w,chipH);ctx.clip();
+      ctx.fillStyle='#fff';ctx.font=`bold 30px ${F}`;ctx.fillText(c.label,c.x+20,cy+chipH/2+1);ctx.restore();
+    }
+    y+=r.h+gap;
+  }
+  ctx.fillStyle='#94a3b8';ctx.font=`24px ${F}`;ctx.textAlign='right';ctx.fillText('駅モナ',W-pad0,H-30);
+  return cv;
+}
+function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function openImage(w){
+  const url=drawWeek(w).toDataURL('image/png');
+  openSheet(`<h3>${md(w)}〜の週間画像</h3><div class="imgwrap"><img id="wimg" src="${url}" alt="週間スケジュール画像"></div><div class="muted">画像を長押ししても保存できます。</div><button class="btn" id="iS">保存・共有（写真・LINEなど）</button><button class="btn gray" id="iC">閉じる</button>`,()=>{
+    $('#iC').onclick=closeSheet;
+    $('#iS').onclick=()=>{fetch(url).then(r=>r.blob()).then(b=>shareOrDownload(b,`week_${w}.png`,'週間スケジュール'))};
+  });
+}
+
+
+/* ---------- 自動保存（GAS） ----------
+   GASのURLと合言葉はこの端末だけに保存し、書き出しファイルには入れない */
+const Sync=(()=>{
+  const SK='ekimona_event_sync';
+  let c; try{c=JSON.parse(localStorage.getItem(SK))||{}}catch(e){c={}}
+  let timer=null,busy=false,deferred=false;
+  const put=()=>localStorage.setItem(SK,JSON.stringify(c));
+  const on=()=>!!(c.url&&c.key);
+  const show=()=>{const el=$('#sync');if(!el)return;el.textContent=on()?label():'';el.classList.toggle('err',!!c.err)};
+  function label(){
+    if(!on()) return '';
+    if(busy) return '☁ 保存中…';
+    if(c.err==='offline') return '☁ 通信なし・あとで保存します';
+    if(c.err==='key') return '☁ 合言葉が違います';
+    if(c.err) return '☁ 保存できませんでした';
+    if(c.dirty) return '☁ 保存待ち';
+    return '☁ 保存済み'+(c.at?` ${c.at.slice(5,16).replace('T',' ')}`:'');
+  }
+  async function req(method,body,q=''){
+    const r=await fetch(method==='GET'?`${c.url}?key=${encodeURIComponent(c.key)}${q}&t=${Date.now()}`:c.url,
+      method==='GET'?{cache:'no-store',redirect:'follow'}:{method:'POST',body:JSON.stringify(body),redirect:'follow'});
+    const j=await r.json();
+    if(!j.ok&&j.error==='key'){c.err='key';put();throw new Error('key')}
+    return j;
+  }
+  const sheetOpen=()=>$('#sheet').classList.contains('show');
+  function load(data,rev){db=data;upgrade(db);save(true);c.rev=rev;c.dirty=false;c.err='';c.at=new Date(Date.now()+9*36e5).toISOString();put()}
+  async function push(force){
+    if(!on()||busy) return;
+    busy=true;show();
+    try{
+      const j=await req('POST',{key:c.key,baseRev:c.rev||0,force:!!force,data:db});
+      if(j.ok){c.rev=j.rev;c.dirty=false;c.err='';c.at=new Date(Date.now()+9*36e5).toISOString();put()}
+      else if(j.error==='conflict'){
+        localStorage.setItem('ekimona_event_conflict',JSON.stringify(db));
+        const g=await req('GET');busy=false;load(g.data,g.rev);render();
+        openSheet(`<h3>ほかの端末の変更を読み込みました</h3><div class="muted">PCとスマホでほぼ同時に変更があったため、先に保存された方を表示しています。この端末の直前の変更は控えに残しています。</div><button class="btn" id="cfKeep">このままでよい</button><button class="btn gray" id="cfMine">この端末の版で上書きする</button>`,()=>{
+          $('#cfKeep').onclick=closeSheet;
+          $('#cfMine').onclick=()=>{db=JSON.parse(localStorage.getItem('ekimona_event_conflict'));upgrade(db);save(true);c.dirty=true;put();closeSheet();render();push(true)};
+        });
+      }else{c.err=j.error||'ng';put()}
+    }catch(e){if(e.message!=='key'){c.err='offline';put()}}
+    busy=false;show();
+  }
+  async function pull(manual){
+    if(!on()||busy) return;
+    if(sheetOpen()){deferred=true;return}
+    if(c.dirty){await push();return}
+    busy=true;show();
+    try{
+      const j=await req('GET','', '&action=rev');
+      if(j.ok&&j.rev>(c.rev||0)){const g=await req('GET');busy=false;if(!sheetOpen()){load(g.data,g.rev);render()}else deferred=true}
+      else if(j.ok){c.err='';if(manual)c.at=new Date(Date.now()+9*36e5).toISOString();put()}
+    }catch(e){if(e.message!=='key'){c.err='offline';put()}}
+    busy=false;show();
+  }
+  async function connect(url,key){
+    c={url:url.replace(/\?.*$/,''),key,rev:0,dirty:false,err:''};put();
+    try{
+      const g=await req('GET');
+      if(!g.ok) return '<div class="msg red">つながりません。URLと合言葉を確かめてください</div>';
+      const local=db.events.length, remote=g.data?g.data.events.length:0;
+      if(!g.data||!g.rev){c.rev=0;c.dirty=true;put();await push(true);render();return '<div class="msg ok">つながりました。この端末のデータを保存しました</div>'}
+      if(!local){load(g.data,g.rev);render();return '<div class="msg ok">つながりました。保存されているデータを読み込みました</div>'}
+      c.rev=g.rev;put();
+      openSheet(`<h3>どちらのデータを使いますか？</h3><div class="muted">保存先にもこの端末にもデータがあります。</div><button class="btn" id="cnR">保存先のデータを使う（登録${remote}件）</button><button class="btn gray" id="cnL">この端末のデータで上書き（登録${local}件）</button>`,()=>{
+        $('#cnR').onclick=()=>{load(g.data,g.rev);closeSheet();render()};
+        $('#cnL').onclick=()=>{c.dirty=true;put();closeSheet();push(true).then(render)};
+      });
+      return '';
+    }catch(e){return `<div class="msg red">${e.message==='key'?'合言葉が違います':'つながりません。URLを確かめてください'}</div>`}
+  }
+  return {
+    cfg:()=>c, label, connect, pull, push,
+    changed(){if(!on())return;c.dirty=true;put();show();clearTimeout(timer);timer=setTimeout(()=>push(),1200)},
+    afterSheet(){if(deferred){deferred=false;setTimeout(()=>pull(),50)}},
+    off(){c={};put();show()},
+    start(){show();pull();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});window.addEventListener('online',()=>pull());setInterval(()=>{if(document.visibilityState==='visible')pull()},60000)}
+  };
+})();
+
+/* ---------- ナビ ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();window.scrollTo&&window.scrollTo(0,0)});
+$('#prev').onclick=()=>{if(mode==='month')cur=shiftMonth(cur,-1);else{wcur=addDays(wcur,-7);cur=addDays(wcur,3).slice(0,7)}render()};
+$('#next').onclick=()=>{if(mode==='month')cur=shiftMonth(cur,1);else{wcur=addDays(wcur,7);cur=addDays(wcur,3).slice(0,7)}render()};
+$('#fab').onclick=()=>{
+  if(tab==='cal'){const t=today();const d=mode==='week'?(t>=wcur&&t<=addDays(wcur,6)?t:wcur):(t.startsWith(cur)?t:cur+'-01');openEventSheet({date:d})}
+  else if(tab==='base') openSheet(`<h3>追加</h3><button class="btn" id="nE">イベントを追加</button><button class="btn gray" id="nA">広告の種類を追加</button><button class="btn gray" id="nC">閉じる</button>`,()=>{$('#nE').onclick=()=>openBaseSheet();$('#nA').onclick=()=>openBaseSheet(null,true);$('#nC').onclick=closeSheet});
+  else openRuleSheet();
+};
+render();
+Sync.start();
+// このフォルダ専用（機種評価メモとは別のアプリとして動かす）
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
+</script>
+</body>
+</html>
