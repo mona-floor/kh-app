@@ -129,6 +129,11 @@ details summary{font-size:12px;color:var(--sub);padding:8px 0;cursor:pointer}
 
 <script>
 'use strict';
+/* ========= QRでつなぐ：#join= はサーバーへ送られない。読んだらすぐアドレス欄と履歴から消す ========= */
+let pendingJoin=null;
+(()=>{const m=location.hash.match(/^#join=([A-Za-z0-9_-]+)/);if(!m)return;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  try{pendingJoin=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){pendingJoin={bad:true}}})();
 /* ========= 日付 ========= */
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -661,7 +666,7 @@ function renderSet(){
    <label class="btn gray">読み込み（.json / .txt）<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" style="display:none"></label>
    <div id="impMsg"></div></div>
    <div class="card"><b>自動保存（PC・スマホ共通）</b><div class="muted" style="margin:6px 0">自分のGoogleドライブ（GAS）に自動で保存し、PCとスマホで同じデータを使います。</div>
-   ${Sync.cfg().url?`<div class="msg ${Sync.cfg().err?'yel':'ok'}">${esc(Sync.label())}</div><button class="btn gray" id="syNow">今すぐ同期</button><button class="btn gray" id="syOff">つなぐのをやめる</button>`:`<label class="f">GASのウェブアプリURL</label><input type="text" id="syUrl" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label class="f">合言葉（GASのKEYと同じ）</label><input type="text" id="syKey" autocapitalize="off" autocomplete="off"><button class="btn" id="syGo">つなぐ</button>`}<div id="syMsg"></div></div>
+   ${Sync.cfg().url?`<div class="msg ${Sync.cfg().err?'yel':'ok'}">${esc(Sync.label())}</div><button class="btn" id="syQr">スマホをつなぐQRを出す</button><button class="btn gray" id="syNow">今すぐ同期</button><button class="btn gray" id="syOff">つなぐのをやめる</button>`:`<label class="f">GASのウェブアプリURL</label><input type="text" id="syUrl" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label class="f">合言葉（GASのKEYと同じ）</label><input type="text" id="syKey" autocapitalize="off" autocomplete="off"><button class="btn" id="syGo">つなぐ</button><button class="btn gray" id="syScan">QRを読んでつなぐ（カメラ）</button>`}<div id="syMsg"></div></div>
    <div class="card"><b>週間画像</b><label class="chk"><input type="checkbox" id="imgMemo" ${db.settings.imgMemo?'checked':''}>画像にメモも載せる</label><label class="chk"><input type="checkbox" id="imgAd" ${db.settings.imgAd?'checked':''}>画像に広告も載せる</label></div>
    <div class="card"><b>初期化</b><div class="muted" style="margin:6px 0">消す前に「書き出し」で控えを取ってください。</div><button class="btn red" id="rst">この端末のデータを全部消す</button></div>
    <div class="muted small" style="margin:0 4px">イベント ${db.bases.filter(b=>!isAd(b)).length} ／ 広告 ${db.bases.filter(isAd).length} ／ ルール ${db.rules.length} ／ 登録 ${db.events.length}</div>`;
@@ -672,6 +677,8 @@ function renderSet(){
     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$('#syMsg').innerHTML='<div class="msg red">GASのURL（https://script.google.com/…/exec）を入れてください</div>';return}
     if(!key){$('#syMsg').innerHTML='<div class="msg red">合言葉を入れてください</div>';return}
     $('#syMsg').innerHTML='<div class="msg">つないでいます…</div>';Sync.connect(url,key).then(m=>{$('#syMsg').innerHTML=m})};
+  if($('#syQr'))$('#syQr').onclick=showJoinQR;
+  if($('#syScan'))$('#syScan').onclick=scanJoinQR;
   if($('#syNow'))$('#syNow').onclick=()=>{Sync.pull(true).then(()=>render())};
   if($('#syOff'))$('#syOff').onclick=e=>{if(e.target.dataset.a!=='1'){e.target.dataset.a='1';e.target.textContent='もう一度押すとやめる（この端末のデータは残ります）';return}Sync.off();render()};
   $('#imgAd').onchange=e=>{db.settings.imgAd=e.target.checked;save()};
@@ -817,6 +824,57 @@ const Sync=(()=>{
   };
 })();
 
+
+/* ---------- QRでつなぐ ---------- */
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+function loadScript(src){return new Promise((ok,ng)=>{if(document.querySelector(`script[data-lib="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.dataset.lib=src;s.onload=ok;s.onerror=()=>ng(new Error('load'));document.head.appendChild(s)})}
+function joinLink(){
+  const c=Sync.cfg();const j=JSON.stringify({u:c.url,k:c.key});
+  const b=btoa(unescape(encodeURIComponent(j))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  return location.origin+location.pathname.replace(/index\.html$/,'')+'#join='+b;
+}
+async function showJoinQR(){
+  try{await loadScript('qrcode.js')}catch(e){openSheet('<h3>QRを作れませんでした</h3><div class="muted">通信を確かめて、もう一度押してください。</div><button class="btn gray" id="qC">閉じる</button>',()=>$('#qC').onclick=closeSheet);return}
+  const link=joinLink();const q=qrcode(0,'M');q.addData(link);q.make();
+  const img=q.createDataURL(6,4);
+  openSheet(`<h3>スマホをつなぐQR</h3><div style="text-align:center"><img src="${img}" alt="つなぐQR" style="width:min(80vw,280px);image-rendering:pixelated"></div>
+    <div class="msg yel">このQRには合言葉が入っています。人に見せたり、写真で送ったりしないでください。</div>
+    <div class="muted"><b>Android</b>：カメラで読むとアプリが開き、そのままつながります。<br><b>iPhone</b>：先に Safari で <b>${esc(location.origin+location.pathname.replace(/index\.html$/,''))}</b> を開いて「ホーム画面に追加」し、ホーム画面のアプリで 設定 → 「QRを読んでつなぐ」 からこのQRを読んでください。</div>
+    <button class="btn gray" id="qC">閉じる</button>`,()=>$('#qC').onclick=closeSheet);
+}
+let scanStream=null;
+function stopScan(){if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
+async function scanJoinQR(){
+  openSheet(`<h3>QRを読む</h3><div class="muted">PCの「スマホをつなぐQR」を枠に入れてください。</div><video id="qv" playsinline muted style="width:100%;border-radius:12px;background:#000;margin-top:8px"></video><div id="qMsg"></div><button class="btn gray" id="qC">やめる</button>`,()=>{$('#qC').onclick=()=>{stopScan();closeSheet()}});
+  try{
+    await loadScript('jsQR.js');
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  }catch(e){$('#qMsg').innerHTML='<div class="msg red">カメラを使えませんでした。カメラの許可を確かめるか、URLと合言葉を手で入れてください。</div>';return}
+  const v=$('#qv');v.srcObject=scanStream;await v.play().catch(()=>{});
+  const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+  const tick=()=>{
+    if(!scanStream) return;
+    if(v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
+      const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
+      if(r&&r.data){const m=r.data.match(/#join=([A-Za-z0-9_-]+)/);
+        if(m){stopScan();let o;try{o=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){o={bad:true}}closeSheet();runJoin(o);return}
+        $('#qMsg').innerHTML='<div class="msg yel">このアプリのQRではありません</div>';}}
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+async function runJoin(o){
+  tab='set';render();
+  if(!o||o.bad||!/^https:\/\/script\.google(usercontent)?\.com\//.test(o.u||'')||!o.k){openSheet('<h3>つなげませんでした</h3><div class="muted">QRの中身を読めませんでした。PCでQRを出し直してください。</div><button class="btn gray" id="jC">閉じる</button>',()=>$('#jC').onclick=closeSheet);return}
+  const msg=await Sync.connect(o.u,o.k);
+  render();
+  if(msg&&!$('#sheet').classList.contains('show')){
+    const tip=isIOS&&!isStandalone()?'<div class="muted" style="margin-top:6px">iPhoneでホーム画面から使う場合、ホーム画面のアプリにはこの設定が引き継がれません。共有 → ホーム画面に追加 のあと、ホーム画面のアプリの 設定 →「QRを読んでつなぐ」で、もう一度QRを読んでください。</div>':'';
+    openSheet(`<h3>QRでつなぐ</h3>${msg}${tip}<button class="btn gray" id="jC">閉じる</button>`,()=>$('#jC').onclick=closeSheet);
+  }
+}
+
 /* ---------- ナビ ---------- */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();window.scrollTo&&window.scrollTo(0,0)});
 $('#prev').onclick=()=>{if(mode==='month')cur=shiftMonth(cur,-1);else{wcur=addDays(wcur,-7);cur=addDays(wcur,3).slice(0,7)}render()};
@@ -828,6 +886,7 @@ $('#fab').onclick=()=>{
 };
 render();
 Sync.start();
+if(pendingJoin){const o=pendingJoin;pendingJoin=null;runJoin(o)}
 // このフォルダ専用（機種評価メモとは別のアプリとして動かす）
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
 </script>
