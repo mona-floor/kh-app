@@ -105,6 +105,13 @@ input[type=text],input[type=number],input[type=date],select{width:100%;font-size
 .rl{font-size:13px;padding:3px 0}
 .two{display:flex;gap:8px}.two>*{flex:1}
 details summary{font-size:12px;color:var(--sub);padding:8px 0;cursor:pointer}
+.pk{display:block;font-size:10px;line-height:1.35;border-radius:4px;padding:0 3px;margin:1px 1px 0;white-space:nowrap;overflow:hidden;font-weight:700}
+.pk.S{background:#dbeafe;color:#1d4ed8}.pk.P{background:#ffe4e6;color:#be123c}
+.kd{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:4px}
+.kd.S{background:#2563eb;color:#fff}.kd.P{background:#e11d48;color:#fff}
+.pickrow{display:block;width:100%;text-align:left;border:0;background:#f9fafb;border-radius:8px;padding:7px 9px;margin-top:5px}
+.pickrow.S{border-left:4px solid #2563eb}.pickrow.P{border-left:4px solid #e11d48}.pickrow.red{background:var(--redbg)}
+.toggle{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 2px 8px}.toggle input{width:20px;height:20px}
 .imgwrap img{width:100%;border:1px solid var(--line);border-radius:10px}
 </style>
 </head>
@@ -117,6 +124,7 @@ details summary{font-size:12px;color:var(--sub);padding:8px 0;cursor:pointer}
   </div>
   <nav>
     <button data-tab="cal" class="on">カレンダー</button>
+    <button data-tab="pick">おススメ</button>
     <button data-tab="base">イベント</button>
     <button data-tab="rule">ルール</button>
     <button data-tab="set">設定</button>
@@ -143,6 +151,7 @@ const mondayOf=s=>{const d=parse(s);d.setDate(d.getDate()-((d.getDay()+6)%7));re
 const WD=['日','月','火','水','木','金','土'];
 const md=s=>{const d=parse(s);return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const halfW=t=>String(t||'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').trim();
 const uid=()=>Math.random().toString(36).slice(2,10);
 const yen=n=>'¥'+Number(n||0).toLocaleString('ja-JP');
 const today=()=>ymd(new Date());
@@ -167,7 +176,7 @@ const holiday=d=>holidaysOf(Number(d.slice(0,4)))[d]||'';
    base : {id,name,short,cat,kind:'event'|'ad',color,cost,digits,days,zorome,withBases,autoPlace,external,weekly,note,ads:[{baseId,memo,offset}]}
    event: {id,date,baseId,memo,cost,parent?}  parent付きの広告はイベントの広告セットとして一緒に動く */
 const CATS=['店休・入替','取材','景品','特日','POP','演出・イベント','台数推し','その他','告知・広告'];
-function emptyDB(){return {version:2,bases:[],rules:[],events:[],settings:{budget:{},imgMemo:false,sample:false}}}
+function emptyDB(){return {version:2,bases:[],rules:[],events:[],picks:[],settings:{budget:{},imgMemo:false,sample:false}}}
 const KEY='ekimona_event_app_v1';
 let db;
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){db=null}
@@ -208,6 +217,30 @@ function upgrade(d){
   if(!d.settings.closeFree){
     d.rules=d.rules.filter(r=>!(r.type==='count'&&r.members.length===1&&(bb(r.members[0])||{}).name==='店休日'));
     d.settings.closeFree=true;
+  }
+  // 週単位の項目（台数推し・おススメ機種）は月のマスに出さない
+  for(const b of d.bases){if(b.weekly==null&&/^(台数推し|おススメ機種)（週）$/.test(b.name))b.weekly=true}
+  // おススメ機種：週の月曜に1件で入っていたもの（S: a・b / P: c）を、機種ごとの期間データへ移す（1回だけ）
+  d.picks=d.picks||[];
+  if(!d.settings.picksMigrated){
+    const ob=d.bases.find(b=>b.id==='bosm'||b.name==='おススメ機種（週）');
+    if(ob){
+      const raw=[];
+      for(const e of d.events.filter(e=>e.baseId===ob.id)){
+        for(const part of String(e.memo||'').split('/')){
+          const m=part.trim().match(/^([SP])\s*[:：]\s*(.*)$/); if(!m) continue;
+          for(const nm of m[2].split('・').map(halfW).filter(Boolean)) raw.push({kind:m[1],name:nm,start:mondayOf(e.date),end:addDays(mondayOf(e.date),6)});
+        }
+      }
+      raw.sort((a,b)=>(a.kind+a.name+a.start).localeCompare(b.kind+b.name+b.start));
+      for(const r of raw){
+        const last=d.picks.find(x=>x.kind===r.kind&&x.name===r.name&&addDays(x.end,1)===r.start&&x.span==='week');
+        if(last) last.end=r.end; else d.picks.push({id:uid(),kind:r.kind,name:r.name,start:r.start,end:r.end,span:'week',note:''});
+      }
+      d.events=d.events.filter(e=>e.baseId!==ob.id);
+      d.bases=d.bases.filter(b=>b!==ob);
+    }
+    d.settings.picksMigrated=true;
   }
   d.version=2;
 }
@@ -274,7 +307,7 @@ const shortName=b=>(b&&b.short)||String((b&&b.name)||'?').replace(/[（(].*$/,''
 const offText=o=>o===-1?'前日':o===1?'翌日':'当日';
 
 /* ========= 画面状態 ========= */
-let tab='cal', mode='month';
+let tab='cal', mode='month', pickMode=localStorage.getItem('ekimona_pickmode')==='1';
 let cur=(()=>{const t=today().slice(0,7);const ms=db.events.map(e=>e.date.slice(0,7));return ms.includes(t)||!ms.length?t:ms.sort()[0]})();
 let wcur=mondayOf(cur===today().slice(0,7)?today():cur+'-01');
 const $=s=>document.querySelector(s);
@@ -289,12 +322,13 @@ function weeklyOf(w){return db.events.filter(e=>e.date>=w&&e.date<=addDays(w,6)&
 
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  const cal=tab==='cal'&&db.bases.length;
+  const cal=(tab==='cal'&&db.bases.length)||tab==='pick';
   $('#prev').style.visibility=$('#next').style.visibility=cal?'visible':'hidden';
-  if(tab==='cal'){const[y,m]=cur.split('-');$('#title').textContent=mode==='month'?`${y}年${Number(m)}月`:`${md(wcur)}〜${md(addDays(wcur,6))}`}
+  if(tab==='cal'||tab==='pick'){const[y,m]=cur.split('-');$('#title').textContent=mode==='month'?`${y}年${Number(m)}月`:`${md(wcur)}〜${md(addDays(wcur,6))}`}
   else $('#title').textContent=({base:'イベントと広告',rule:'ルール',set:'設定'})[tab];
+  if(tab==='pick'){const[y,m]=cur.split('-');$('#title').textContent=`おススメ機種 ${y}年${Number(m)}月`}
   $('#fab').style.display=tab==='set'||(tab==='cal'&&!db.bases.length)?'none':'block';
-  ({cal:renderCal,base:renderBases,rule:renderRules,set:renderSet})[tab]();
+  ({cal:renderCal,pick:renderPicks,base:renderBases,rule:renderRules,set:renderSet})[tab]();
 }
 
 /* ---------- カレンダー ---------- */
@@ -323,9 +357,18 @@ function renderCal(){
   }
   const iss=computeIssues(db.events);
   let h=`<div class="seg"><button data-mode="month" class="${mode==='month'?'on':''}">月</button><button data-mode="week" class="${mode==='week'?'on':''}">週</button></div>`;
-  h+=summaryHTML(mode==='month'?cur:addDays(wcur,3).slice(0,7),iss);
-  h+=mode==='month'?monthHTML(cur,iss):weekHTML(wcur,iss);
+  h+=`<label class="toggle"><input type="checkbox" id="pickMode" ${pickMode?'checked':''}>おススメ機種カレンダーにする<span class="kd S" style="margin-left:6px">S</span>スロット<span class="kd P" style="margin-left:6px">P</span>パチンコ</label>`;
+  if(pickMode){
+    h+=pickSummaryHTML(mode==='month'?cur:addDays(wcur,3).slice(0,7));
+    h+=mode==='month'?pickMonthHTML(cur):pickWeekHTML(wcur);
+  }else{
+    h+=summaryHTML(mode==='month'?cur:addDays(wcur,3).slice(0,7),iss);
+    h+=mode==='month'?monthHTML(cur,iss):weekHTML(wcur,iss);
+  }
   view.innerHTML=h;
+  $('#pickMode').onchange=e=>{pickMode=e.target.checked;localStorage.setItem('ekimona_pickmode',pickMode?'1':'');render()};
+  view.querySelectorAll('[data-pk]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openPickSheet(db.picks.find(x=>x.id===b.dataset.pk))});
+  view.querySelectorAll('[data-addpk]').forEach(b=>b.onclick=()=>openPickSheet({start:b.dataset.addpk}));
   view.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
     if(b.dataset.mode===mode) return;
     mode=b.dataset.mode;
@@ -336,7 +379,7 @@ function renderCal(){
   view.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openEventSheet({date:b.dataset.add}));
   view.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>openEventSheet(db.events.find(e=>e.id===b.dataset.ev)));
   view.querySelectorAll('[data-img]').forEach(b=>b.onclick=()=>openImage(b.dataset.img));
-  $('#menu').onclick=openMenu;
+  if($('#menu'))$('#menu').onclick=openMenu;
 }
 function monthHTML(mk,iss){
   let h='<div class="grid">'+['月','火','水','木','金','土','日'].map((w,i)=>`<div class="gh ${i===5?'sat':i===6?'sun':''}">${w}</div>`).join('');
@@ -669,7 +712,7 @@ function renderSet(){
    ${Sync.cfg().url?`<div class="msg ${Sync.cfg().err?'yel':'ok'}">${esc(Sync.label())}</div><button class="btn" id="syQr">スマホをつなぐQRを出す</button><button class="btn gray" id="syNow">今すぐ同期</button><button class="btn gray" id="syOff">つなぐのをやめる</button>`:`<label class="f">GASのウェブアプリURL</label><input type="text" id="syUrl" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label class="f">合言葉（GASのKEYと同じ）</label><input type="text" id="syKey" autocapitalize="off" autocomplete="off"><button class="btn" id="syGo">つなぐ</button><button class="btn gray" id="syScan">QRを読んでつなぐ（カメラ）</button>`}<div id="syMsg"></div></div>
    <div class="card"><b>週間画像</b><label class="chk"><input type="checkbox" id="imgMemo" ${db.settings.imgMemo?'checked':''}>画像にメモも載せる</label><label class="chk"><input type="checkbox" id="imgAd" ${db.settings.imgAd?'checked':''}>画像に広告も載せる</label></div>
    <div class="card"><b>初期化</b><div class="muted" style="margin:6px 0">消す前に「書き出し」で控えを取ってください。</div><button class="btn red" id="rst">この端末のデータを全部消す</button></div>
-   <div class="muted small" style="margin:0 4px">イベント ${db.bases.filter(b=>!isAd(b)).length} ／ 広告 ${db.bases.filter(isAd).length} ／ ルール ${db.rules.length} ／ 登録 ${db.events.length}</div>`;
+   <div class="muted small" style="margin:0 4px">イベント ${db.bases.filter(b=>!isAd(b)).length} ／ 広告 ${db.bases.filter(isAd).length} ／ ルール ${db.rules.length} ／ 登録 ${db.events.length} ／ おススメ ${db.picks.length}</div>`;
   $('#exp').onclick=()=>shareOrDownload(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}),`ekimona_events_${today()}.json`,'イベントデータ');
   $('#imp').onchange=ev=>{const f=ev.target.files[0];if(!f)return;importFile(f,ok=>{if(ok)render();else $('#impMsg').innerHTML='<div class="msg red">このファイルは読み込めません</div>'})};
   $('#imgMemo').onchange=e=>{db.settings.imgMemo=e.target.checked;save()};
@@ -825,6 +868,124 @@ const Sync=(()=>{
 })();
 
 
+
+/* ---------- おススメ機種 ----------
+   pick: {id,kind:'S'|'P',name,start,end,span:'week'|'month'|'custom',note}
+   ルール：同じ機種は1週間（7日）以上続けて表示。途中から足した機種も足した日から7日以上。備考は100文字まで */
+const PICK_MIN=7;
+const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5)+1;
+const spanText=s=>s==='month'?'月間':s==='custom'?'指定期間':'週間';
+const picksOn=d=>db.picks.filter(p=>p.start<=d&&p.end>=d).sort((a,b)=>a.kind.localeCompare(b.kind)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name,'ja'));
+const picksIn=(a,b)=>db.picks.filter(p=>p.start<=b&&p.end>=a).sort((x,y)=>(x.kind==='S'?0:1)-(y.kind==='S'?0:1)||x.start.localeCompare(y.start)||x.name.localeCompare(y.name,'ja'));
+function pickIssues(p,list=db.picks){
+  const out=[];
+  if(!p.name) out.push({lv:'red',msg:'機種名を入れてください'});
+  if(p.start&&p.end&&p.end<p.start) out.push({lv:'red',msg:'終わりの日が始まりより前です'});
+  else if(p.start&&p.end){
+    // 同じ機種の続いた期間をつなげて長さを見る
+    let s=p.start,e=p.end;let grew=true;
+    while(grew){grew=false;for(const x of list){if(x.id===p.id||x.kind!==p.kind||x.name!==p.name)continue;if(x.start<=addDays(e,1)&&x.end>=addDays(s,-1)){if(x.start<s){s=x.start;grew=true}if(x.end>e){e=x.end;grew=true}}}}
+    const n=daysBetween(s,e);
+    if(n<PICK_MIN) out.push({lv:'red',msg:`同じ機種は1週間以上続けて表示します（いまは${n}日）`});
+  }
+  if((p.note||'').length>100) out.push({lv:'yel',msg:`備考は100文字までです（${p.note.length}文字）`});
+  if(p.name&&list.some(x=>x.id!==p.id&&x.kind===p.kind&&x.name===p.name&&x.start<=p.end&&x.end>=p.start&&!(x.start===p.start&&x.end===p.end&&false))){
+    const ov=list.filter(x=>x.id!==p.id&&x.kind===p.kind&&x.name===p.name&&x.start<=p.end&&x.end>=p.start);
+    if(ov.length) out.push({lv:'yel',msg:'同じ機種の期間が重なっています'});
+  }
+  return out;
+}
+function pickSummaryHTML(mk){
+  const a=mk+'-01',b=monthDays(mk).at(-1);
+  const ps=picksIn(a,b);const bad=ps.filter(p=>pickIssues(p).some(x=>x.lv==='red')).length;
+  return `<div class="card"><div class="row"><div class="grow badges"><span class="bdg">S ${ps.filter(p=>p.kind==='S').length}機種</span><span class="bdg">P ${ps.filter(p=>p.kind==='P').length}機種</span>${bad?`<span class="bdg red">ルール違反 ${bad}</span>`:'<span class="bdg ok">違反なし</span>'}</div><button class="iconbtn" id="menu" aria-label="メニュー">⋯</button></div></div>`;
+}
+function pickMonthHTML(mk){
+  let h='<div class="grid">'+['月','火','水','木','金','土','日'].map((w,i)=>`<div class="gh ${i===5?'sat':i===6?'sun':''}">${w}</div>`).join('');
+  const t=today();
+  const red=new Set(db.picks.filter(p=>pickIssues(p).some(x=>x.lv==='red')).map(p=>p.id));
+  for(const w of weeksOf(mk)) for(let i=0;i<7;i++){
+    const d=addDays(w,i),dt=parse(d),wd=dt.getDay(),hn=holiday(d);
+    const ps=picksOn(d);
+    const lv=ps.some(p=>red.has(p.id))?'red':'';
+    h+=`<button class="cell ${d.startsWith(mk)?'':'out'} ${d===t?'today':''}" data-day="${d}" aria-label="${md(d)}"><div class="dn ${wd===0||hn?'sun':wd===6?'sat':''}"><span>${dt.getDate()}</span>${lv?'<span class="dot red"></span>':''}</div>${ps.slice(0,4).map(p=>`<span class="pk ${p.kind}">${esc(p.name)}</span>`).join('')}${ps.length>4?`<div class="more">+${ps.length-4}</div>`:''}</button>`;
+  }
+  return h+'</div><div class="muted" style="margin:8px 2px">青はスロット(S)、赤はパチンコ(P)。日付を押すとその週を開きます。</div>';
+}
+function pickRow(p){
+  const is=pickIssues(p);const lv=is.some(x=>x.lv==='red')?'red':'';
+  return `<button class="pickrow ${p.kind} ${lv}" data-pk="${p.id}"><span class="kd ${p.kind}">${p.kind}</span><b>${esc(p.name)}</b> <span class="muted">${md(p.start)}〜${md(p.end)}・${spanText(p.span)}</span>${p.note?`<div class="muted">${esc(p.note)}</div>`:''}${lv?`<div class="warn" style="color:var(--red);font-size:12px">⚠ ${esc(is.find(x=>x.lv==='red').msg)}</div>`:''}</button>`;
+}
+function pickWeekHTML(w){
+  const ps=picksIn(w,addDays(w,6));
+  let h=`<div class="card"><div class="wk"><b>この週のおススメ機種</b><button class="sbtn" data-addpk="${w}">＋ 追加</button></div>`;
+  h+=ps.length?ps.map(pickRow).join(''):'<div class="empty">まだありません</div>';
+  h+='</div><div class="card">';
+  for(let i=0;i<7;i++){
+    const d=addDays(w,i),dt=parse(d),wd=dt.getDay(),hn=holiday(d);const on=picksOn(d);
+    h+=`<div class="day ${wd===0||hn?'sun':wd===6?'sat':''}"><div class="dlab"><div class="n">${dt.getDate()}</div><div class="w">${WD[wd]}</div></div><div class="evs" style="flex-direction:row;flex-wrap:wrap">${on.map(p=>`<span class="pk ${p.kind}" data-pk="${p.id}" style="font-size:12px;padding:2px 6px;cursor:pointer">${esc(p.name)}</span>`).join('')||'<div class="empty">―</div>'}</div><button class="add" data-addpk="${d}" aria-label="${md(d)}から追加">＋</button></div>`;
+  }
+  return h+'</div>';
+}
+function renderPicks(){
+  const mk=cur,a=mk+'-01',b=monthDays(mk).at(-1);
+  const ps=picksIn(a,b);
+  let h=`<div class="muted" style="margin:0 2px 8px">おススメ機種を週間・月間・指定期間で登録します。同じ機種は1週間以上続けて出します（途中から足した機種も、足した日から1週間）。</div>`;
+  for(const k of ['S','P']){
+    const l=ps.filter(p=>p.kind===k);
+    h+=`<div class="h2"><span class="kd ${k}">${k}</span>${k==='S'?'スロット':'パチンコ'}（${Number(mk.slice(5))}月にかかるもの ${l.length}）</div><div class="card">${l.map(pickRow).join('')||'<div class="empty">まだありません</div>'}</div>`;
+  }
+  h+=`<button class="btn" id="pkAdd">＋ おススメ機種を登録</button>`;
+  view.innerHTML=h;
+  view.querySelectorAll('[data-pk]').forEach(x=>x.onclick=()=>openPickSheet(db.picks.find(p=>p.id===x.dataset.pk)));
+  $('#pkAdd').onclick=()=>openPickSheet({});
+}
+function openPickSheet(p){
+  const isNew=!p.id;
+  const st={kind:p.kind||'S',name:p.name||'',span:p.span||'week',anchor:'',start:p.start||(tab==='cal'&&mode==='week'?wcur:mondayOf(today()>=cur+'-01'&&today().startsWith(cur)?today():cur+'-01')),end:p.end||'',note:p.note||''};
+  const names=[...new Set(db.picks.filter(x=>x.kind===st.kind).map(x=>x.name))].sort((a,b)=>a.localeCompare(b,'ja'));
+  if(!st.anchor)st.anchor=st.start;
+  const fix=()=>{if(st.span==='week'){st.start=st.anchor;st.end=addDays(st.start,6)}else if(st.span==='month'){st.start=st.anchor.slice(0,7)+'-01';st.end=monthDays(st.anchor.slice(0,7)).at(-1)}else{st.start=st.anchor;if(!st.end||st.end<st.start)st.end=addDays(st.start,6)}};
+  if(isNew)fix();
+  openSheet(`<h3>${isNew?'おススメ機種を登録':'おススメ機種'}</h3>
+   <div class="seg" id="pkK"><button type="button" data-k="S">S スロット</button><button type="button" data-k="P">P パチンコ</button></div>
+   <label class="f">機種名</label><input type="text" id="pkN" list="pkNames" value="${esc(st.name)}" placeholder="例：ゴージャグ"><datalist id="pkNames">${[...new Set(db.picks.map(x=>x.name))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+   <label class="f">期間</label><div class="seg" id="pkS"><button type="button" data-s="week">週間</button><button type="button" data-s="month">月間</button><button type="button" data-s="custom">指定期間</button></div>
+   <div class="two"><div><label class="f">開始</label><input type="date" id="pkA" value="${st.start}"></div><div><label class="f">終了</label><input type="date" id="pkB" value="${st.end}"></div></div>
+   <label class="f">備考（100文字まで）<span id="pkCnt" class="muted"></span></label><input type="text" id="pkM" maxlength="100" value="${esc(st.note)}">
+   <div id="pkChk"></div>
+   <button class="btn" id="pkSave">${isNew?'登録':'保存'}</button>
+   ${isNew?'':'<button class="btn gray" id="pkDel" style="color:var(--red)">削除</button>'}
+   <button class="btn gray" id="pkC">閉じる</button>`,()=>{
+    const sync=()=>{
+      $('#pkK').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.k===st.kind));
+      $('#pkS').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.s===st.span));
+      $('#pkA').value=st.start;$('#pkB').value=st.end;$('#pkB').disabled=st.span!=='custom';
+      $('#pkCnt').textContent=` ${st.note.length}/100`;
+      const tmp={id:p.id||'__new',...st};
+      const is=pickIssues(tmp,db.picks.filter(x=>x.id!==p.id));
+      const red=is.some(x=>x.lv==='red');
+      $('#pkChk').innerHTML=is.length?is.map(x=>`<div class="msg ${x.lv}">${x.lv==='red'?'違反：':'注意：'}${esc(x.msg)}</div>`).join(''):`<div class="msg ok">ルールOK（${daysBetween(st.start,st.end)}日間）</div>`;
+      $('#pkSave').className='btn'+(red&&st.name?' red':'');$('#pkSave').textContent=red&&st.name?'違反を承知で登録':(isNew?'登録':'保存');
+    };
+    $('#pkK').querySelectorAll('button').forEach(x=>x.onclick=()=>{st.kind=x.dataset.k;sync()});
+    $('#pkS').querySelectorAll('button').forEach(x=>x.onclick=()=>{st.span=x.dataset.s;if(st.span==='custom'&&st.end<st.anchor)st.end='';fix();sync()});
+    $('#pkA').onchange=()=>{st.anchor=$('#pkA').value||st.anchor;fix();sync()};
+    $('#pkB').onchange=()=>{st.end=$('#pkB').value||st.end;sync()};
+    $('#pkN').oninput=()=>{st.name=halfW($('#pkN').value);sync()};
+    $('#pkM').oninput=()=>{st.note=$('#pkM').value;sync()};
+    sync();
+    $('#pkSave').onclick=()=>{
+      st.name=halfW($('#pkN').value); if(!st.name){$('#pkN').focus();return}
+      const obj={id:p.id||uid(),kind:st.kind,name:st.name,start:st.start,end:st.end,span:st.span,note:st.note.slice(0,100)};
+      if(isNew) db.picks.push(obj); else Object.assign(db.picks.find(x=>x.id===p.id),obj);
+      save();closeSheet();cur=obj.start.slice(0,7);render();
+    };
+    if(!isNew){let armed=false;$('#pkDel').onclick=ev=>{if(!armed){armed=true;ev.target.textContent='もう一度押すと削除';return}db.picks=db.picks.filter(x=>x.id!==p.id);save();closeSheet();render()}}
+    $('#pkC').onclick=closeSheet;
+  });
+}
+
 /* ---------- QRでつなぐ ---------- */
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
@@ -877,9 +1038,10 @@ async function runJoin(o){
 
 /* ---------- ナビ ---------- */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();window.scrollTo&&window.scrollTo(0,0)});
-$('#prev').onclick=()=>{if(mode==='month')cur=shiftMonth(cur,-1);else{wcur=addDays(wcur,-7);cur=addDays(wcur,3).slice(0,7)}render()};
-$('#next').onclick=()=>{if(mode==='month')cur=shiftMonth(cur,1);else{wcur=addDays(wcur,7);cur=addDays(wcur,3).slice(0,7)}render()};
+$('#prev').onclick=()=>{if(tab==='pick'||mode==='month')cur=shiftMonth(cur,-1);else{wcur=addDays(wcur,-7);cur=addDays(wcur,3).slice(0,7)}render()};
+$('#next').onclick=()=>{if(tab==='pick'||mode==='month')cur=shiftMonth(cur,1);else{wcur=addDays(wcur,7);cur=addDays(wcur,3).slice(0,7)}render()};
 $('#fab').onclick=()=>{
+  if(tab==='pick'||(tab==='cal'&&pickMode)){openPickSheet({});return}
   if(tab==='cal'){const t=today();const d=mode==='week'?(t>=wcur&&t<=addDays(wcur,6)?t:wcur):(t.startsWith(cur)?t:cur+'-01');openEventSheet({date:d})}
   else if(tab==='base') openSheet(`<h3>追加</h3><button class="btn" id="nE">イベントを追加</button><button class="btn gray" id="nA">広告の種類を追加</button><button class="btn gray" id="nC">閉じる</button>`,()=>{$('#nE').onclick=()=>openBaseSheet();$('#nA').onclick=()=>openBaseSheet(null,true);$('#nC').onclick=closeSheet});
   else openRuleSheet();
