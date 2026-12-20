@@ -82,7 +82,7 @@ body.nonadmin:not(.showadmin) #admin-card,body.nonadmin .adm,body.nonadmin [data
 .wkbtns{display:flex;gap:6px}
 .wkbtns button{border:2px solid var(--in-bd);background:var(--card);color:var(--text);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:800}
 .wkbtns button.on{background:var(--primary);border-color:var(--primary);color:var(--primary-text)}
-.lk-ok #lk-in,.lk-ok #lk-go{display:none}
+.lk-ok #lk-in,.lk-ok #lk-go,.lk-ok #lk-clip{display:none}
 .lk-ok h3{margin-bottom:0}
 .evgo{display:block;width:100%;margin-top:10px}
 .others{margin-top:8px;background:var(--cell);border-radius:10px;padding:8px 10px;font-size:13px}
@@ -294,6 +294,7 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
     <div id="lk-note"></div>
     <input id="lk-in" autocapitalize="off" autocomplete="off" placeholder="受け取った設定リンクを貼り付け（https://…#s=…）">
     <button class="btn" id="lk-go">設定リンクで接続</button>
+    <button class="btn sub" id="lk-clip" style="margin-top:6px">コピーした設定リンクで接続（貼り付け不要）</button>
   </div>
   <div class="card">
     <h3>ログインパスワード</h3>
@@ -2684,6 +2685,13 @@ var qrcode = function() {
 <script>
 'use strict';
 const INIT_HASH=location.hash;   // 設定リンク（#s=…）は起動直後に控えておく
+/* iPhone：ホーム画面のアプリはSafariと保存場所が別で、接続・店舗固定が引き継がれない。
+   Safariで設定リンクを開いた時はアドレスに #s=… を残し、manifestを外して「ホーム画面に追加」が
+   このアドレスのままアイコンを作るようにする → アイコンから開くと自動で接続される */
+const IOS_DEV=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const HOME_APP=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
+const KEEP_URL=IOS_DEV&&!HOME_APP&&/[#&]s=/.test(INIT_HASH)?location.pathname+INIT_HASH:location.pathname;
+if(KEEP_URL!==location.pathname){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 const DEF_CONFIG={
   stores:[],
   items:[{k:'k1',n:'自店客層'},{k:'k2',n:'演出'},{k:'k3',n:'面白さ'},{k:'k4',n:'版権力'},{k:'k5',n:'スペック'}]
@@ -3445,7 +3453,7 @@ function openMachineEdit(id){
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 function storeWhy(){   // 店舗の一覧が空の理由（空でなければ ''）
   if(config.stores.length)return '';
-  if(!ready())return 'まだ接続されていません。下の「接続」に設定リンクを貼り付けると店舗が選べます';
+  if(!ready())return 'まだ接続されていません。チャットワークの設定リンクをコピーして、下の「コピーした設定リンクで接続」を押すと店舗が選べます';
   if(cryptOn&&!cryptKey)return 'ログインパスワードを入れると店舗が選べます（下の「ログインパスワード」）';
   return '店舗の一覧を読み込み中です。上の［⟳ 同期］を押してください';
 }
@@ -4035,6 +4043,12 @@ function bind(){
     if(!c)return toast('設定リンクを丸ごと貼り付けてください（#s= を含むもの）');
     try{await applySetup(c,true);$('#lk-in').value=''}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}
   };
+  $('#lk-clip').onclick=async()=>{
+    let t='';try{t=await navigator.clipboard.readText()}catch(e){}
+    const c=setupCode(t);
+    if(!c){$('#lk-in').focus();return toast(t?'コピーした内容が設定リンクではありません':'下の欄に設定リンクを貼り付けてください')}
+    try{await applySetup(c,true)}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}
+  };
   $('#lk-note').onclick=()=>{if(ready()){$('#lk-card').classList.remove('lk-ok');$('#lk-in').focus()}};
   $('#nc-banner').onclick=()=>{switchTab('set');window.scrollTo(0,0);setTimeout(()=>$('#lk-in').focus(),200)};
   document.addEventListener('visibilitychange',()=>{
@@ -4064,7 +4078,7 @@ async function applySetup(code,fromPaste){   // 設定リンク（#s=…）の�
 }
 async function readSetupHash(){
   const m=INIT_HASH.match(/[#&]s=([^&]+)/);if(!m)return;
-  history.replaceState(null,'',location.pathname);
+  history.replaceState(null,'',KEEP_URL);
   try{await applySetup(m[1],false)}catch(e){toast('設定リンクが不正です')}
 }
 
@@ -4072,7 +4086,7 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 /* 戻る操作（左スワイプ・Androidの戻る）でページを閉じない：
    履歴に「足止め」を1つ積み、戻られたら画面内の操作に置き換えて積み直す */
 (function(){
-  const trap=()=>{try{history.pushState({kh:1},'',location.pathname)}catch(e){}};
+  const trap=()=>{try{history.pushState({kh:1},'',KEEP_URL)}catch(e){}};
   trap();
   window.addEventListener('popstate',()=>{
     if($('#ask').classList.contains('on'))$('#ask-no').click();       // 確認画面 → キャンセル
