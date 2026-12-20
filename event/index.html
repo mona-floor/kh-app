@@ -1,8 +1,15 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>移動しました</title>
-<style>body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f4f5f7;display:flex;min-height:100vh;align-items:center;justify-content:center}.c{background:#fff;border-radius:16px;padding:22px;max-width:360px;width:90%;text-align:center}a{display:block;margin-top:12px;padding:13px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none}p{color:#6b7280;font-size:13px}</style></head>
-<body><div class="c"><b>月間イベントアプリは引っ越しました</b><p>新しいアドレス：https://mona-floor.github.io/event-app/<br>データはそのまま使えます（iPhoneは新しいアイコンでQRをつなぎ直してください）。</p><a href="/event-app/">新しいアプリを開く</a></div>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>機種評価メモ</title>
+<meta http-equiv="refresh" content="0;url=/kh-app/">
+<style>body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f3effb;color:#111827;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.c{background:#fff;border-radius:16px;padding:22px;max-width:360px;width:90%;text-align:center}a{display:block;margin-top:12px;padding:13px;border-radius:12px;text-decoration:none;font-size:16px}
+.k{background:#4c1d95;color:#fff}.e{background:#e5e7eb;color:#111827;font-size:14px}p{color:#6b7280;font-size:13px}</style></head>
+<body><div class="c"><b>機種評価メモを開いています…</b>
+<a class="k" href="/kh-app/">機種評価メモを開く</a>
+<p>月間イベントのアプリは別のアドレスです。</p><a class="e" href="/event-app/">月間イベントを開く</a></div>
 <script>
-// このフォルダで動いていた古いサービスワーカーを外してから移動する
-(async()=>{try{if('serviceWorker' in navigator){for(const r of await navigator.serviceWorker.getRegistrations()){if(r.scope.endsWith('/kh-app/event/'))await r.unregister()}}}catch(e){}})();
+// このアドレスは古い月間イベントの置き場所。機種評価メモのショートカットがここを指していても、機種評価メモに戻す
+(async()=>{try{if('serviceWorker' in navigator){for(const r of await navigator.serviceWorker.getRegistrations()){if(r.scope.endsWith('/kh-app/event/'))await r.unregister()}}}catch(e){}
+location.replace('/kh-app/')})();
 </script></body></html>
