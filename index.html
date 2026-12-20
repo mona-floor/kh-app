@@ -286,7 +286,8 @@ html[data-theme="purple"] .btn:not(.sub):not(.red){background:linear-gradient(13
   <div class="card">
     <h3>この端末の店舗</h3>
     <select id="s-store"></select>
-    <div class="tgl" id="s-lock"><span>この端末で店舗を固定</span><b id="s-lockst">OFF</b></div>
+    <div class="tgl" id="s-lock" role="button"><span>この端末で店舗を固定</span><b id="s-lockst">OFF</b></div>
+    <div id="s-storenote" class="muted" style="margin-top:8px"></div>
   </div>
   <div class="card" id="lk-card">
     <h3>接続（設定リンク）</h3>
@@ -2696,8 +2697,16 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const ls={
   get(k,d){try{const v=localStorage.getItem('kh_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
-  set(k,v){try{localStorage.setItem('kh_'+k,JSON.stringify(v))}catch(e){}}
+  set(k,v){try{localStorage.setItem('kh_'+k,JSON.stringify(v));return true}catch(e){return false}}
 };
+// 店舗・固定はこの端末の大事な設定。保存に失敗したら（iPhoneの容量上限など）、サーバーから取り直せるキャッシュを消して入れ直す
+function saveMe(){
+  if(ls.set('me2',me)&&ls.get('me2',{}).store===me.store)return true;
+  try{['c_evals2','c_machines'].forEach(k=>localStorage.removeItem('kh_'+k))}catch(e){}
+  if(ls.set('me2',me))return true;
+  toast('この端末に保存できませんでした（プライベートブラウズでは保存されません）');return false;
+}
+function askPersist(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
 
 // 既定の接続先（設定タブで変更可）
 const DEF_GH={owner:'mona-floor',repo:'kh-data',branch:'main'};
@@ -3433,9 +3442,22 @@ function openMachineEdit(id){
 }
 
 /* ---------- 設定タブ ---------- */
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+function storeWhy(){   // 店舗の一覧が空の理由（空でなければ ''）
+  if(config.stores.length)return '';
+  if(!ready())return 'まだ接続されていません。下の「接続」に設定リンクを貼り付けると店舗が選べます';
+  if(cryptOn&&!cryptKey)return 'ログインパスワードを入れると店舗が選べます（下の「ログインパスワード」）';
+  return '店舗の一覧を読み込み中です。上の［⟳ 同期］を押してください';
+}
+function storeNote(){
+  const why=storeWhy();
+  if(why)return `<span style="color:#b91c1c">${esc(why)}</span>`;
+  if(!isIOS())return '';
+  return isStandalone()?'':'※iPhoneは、Safariとホーム画面のアイコンで設定が別々です。ホーム画面から使う人は、アイコンから開いた画面でも店舗を選んで固定してください。';
+}
 function renderSettings(){
   $('#s-store').innerHTML='<option value="">選択</option>'+config.stores.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
-  $('#s-store').value=me.store;$('#s-store').disabled=!!me.locked;$('#s-lock').classList.toggle('on',!!me.locked);$('#s-lockst').textContent=me.locked?'ON（固定中）':'OFF';
+  $('#s-store').value=me.store;$('#s-store').disabled=!!me.locked;$('#s-storenote').innerHTML=storeNote();$('#s-lock').classList.toggle('on',!!me.locked);$('#s-lockst').textContent=me.locked?'ON（固定中）':'OFF';
   if(!dirty){draft={stores:clone(config.stores),items:clone(config.items)};renderMasters();$('#s-starmax').value=String(SMX())}
   if(!['g-owner','g-repo','g-branch','g-token'].includes(document.activeElement?.id)){
     $('#g-owner').value=gcfg.owner;$('#g-repo').value=gcfg.repo;$('#g-branch').value=gcfg.branch||'main';$('#g-token').value=gcfg.token;
@@ -3802,7 +3824,10 @@ function renderConn(){
     :`<div class="dupw" style="margin:0 0 8px">まだ接続されていません。受け取った<b>設定リンクを長押し→コピー</b>して、下に貼り付けてください。${ios&&home?'<br>※ホーム画面のアイコンから開いたアプリは、Safariとは設定が別です。ここで貼り付けて接続してください。':''}</div>`;
   $('#lk-card').classList.toggle('lk-ok',ok);
 }
-function renderAll(){renderConn();renderInstall();renderQR();renderSheet();renderAdmin();renderPF();renderEvalStatic();renderList();renderEnd();renderCheck();renderSettings()}
+function renderAll(){   // 1つの画面でエラーが出ても、残り（特に設定タブの店舗固定）は必ず描く
+  [renderConn,renderInstall,renderQR,renderSheet,renderAdmin,renderPF,renderEvalStatic,renderList,renderEnd,renderCheck,renderSettings]
+    .forEach(f=>{try{f()}catch(e){console.error(f.name,e)}});
+}
 
 function bind(){
   setBase();
@@ -3914,11 +3939,14 @@ function bind(){
   markTheme();
   $('.themes').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;
     document.documentElement.dataset.theme=b.dataset.t;try{localStorage.setItem('kh_theme',b.dataset.t)}catch(x){}markTheme()});
-  $('#s-store').onchange=()=>{me.store=$('#s-store').value;ls.set('me2',me);clearForm();renderAll()};
+  $('#s-store').onchange=()=>{me.store=$('#s-store').value;saveMe();clearForm();renderAll()};
   $('#s-lock').onclick=async()=>{
-    if(!me.locked){if(!me.store)return toast('先に店舗を選択');me.locked=true;ls.set('me2',me);renderAll();return toast('固定しました')}
+    if(!me.locked){
+      if(!me.store&&$('#s-store').value){me.store=$('#s-store').value}   // 選んだのに反映されていない時の保険
+      if(!me.store)return toast(storeWhy()||'先に上の欄で店舗を選んでください');
+      me.locked=true;const ok=saveMe();askPersist();renderAll();if(ok)toast('固定しました');return}
     if(!await ask('店舗の固定を解除しますか？'))return;
-    me.locked=false;ls.set('me2',me);renderAll();toast('固定を解除しました');
+    me.locked=false;saveMe();renderAll();toast('固定を解除しました');
   };
   // マスタ編集
   const mastersEl=$('#t-set');
@@ -3949,7 +3977,7 @@ function bind(){
     if(!items.length)return toast('評価項目を1つ以上登録してください');
     const starMax=+$('#s-starmax').value||5;
     config.stores=stores;config.items=items;config.starMax=starMax;dirty=false;
-    if(me.store&&!stores.some(s=>s.id===me.store)){me={store:'',locked:false};ls.set('me2',me)}
+    if(me.store&&!stores.some(s=>s.id===me.store)){me={store:'',locked:false};saveMe()}
     pending.push({type:'config',data:{stores,items,starMax}});savePending();cacheAll();
     toast('保存しました');renderAll();loadAll();
   };
