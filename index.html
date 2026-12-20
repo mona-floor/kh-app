@@ -2684,13 +2684,15 @@ var qrcode = function() {
 </script>
 <script>
 'use strict';
+// パスワードだけで接続する受付（GAS：kh_setup.gs）のURL。空のうちは従来どおり設定リンクで接続
+const SETUP_URL='';
 const INIT_HASH=location.hash;   // 設定リンク（#s=…）は起動直後に控えておく
 /* iPhone：ホーム画面のアプリはSafariと保存場所が別で、接続・店舗固定が引き継がれない。
    Safariで設定リンクを開いた時はアドレスに #s=… を残し、manifestを外して「ホーム画面に追加」が
    このアドレスのままアイコンを作るようにする → アイコンから開くと自動で接続される */
 const IOS_DEV=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 const HOME_APP=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
-const KEEP_URL=IOS_DEV&&!HOME_APP&&/[#&]s=/.test(INIT_HASH)?location.pathname+INIT_HASH:location.pathname;
+const KEEP_URL=!SETUP_URL&&IOS_DEV&&!HOME_APP&&/[#&]s=/.test(INIT_HASH)?location.pathname+INIT_HASH:location.pathname;
 if(KEEP_URL!==location.pathname){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 const DEF_CONFIG={
   stores:[],
@@ -2798,6 +2800,16 @@ async function saveKey(key,remember){   // 記憶ON=端末に保存（次回か�
 async function loadKey(){
   let r=null;try{r=localStorage.getItem('kh_key')||sessionStorage.getItem('kh_key')}catch(e){}
   if(r)cryptKey=await crypto.subtle.importKey('raw',b64u8(r),{name:'AES-GCM'},true,['encrypt','decrypt']);
+}
+async function connectByPass(pass,remember){   // パスワードを受付（GAS）に送り、合っていれば接続情報を受け取る
+  let j=null;
+  try{const r=await fetch(SETUP_URL,{method:'POST',redirect:'follow',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pass})});j=await r.json()}
+  catch(e){throw new Error('接続できませんでした。電波を確認してもう一度押してください')}
+  if(!j||!j.ok)throw new Error(j&&j.err==='locked'?'入力ミスが続いたため、しばらく止めています。15分ほどしてから試してください':'パスワードが違います');
+  if(!j.owner||!j.repo||!j.token)throw new Error('受付の設定が足りません（管理者に確認）');
+  gcfg=Object.assign({branch:'main'},{owner:j.owner,repo:j.repo,branch:j.branch||'main',token:j.token});ls.set('gh',gcfg);
+  if(!isAdmin()||!config.adminHash){ls.set('role','child');ls.set('admin','')}
+  if(await getJSON('crypt.json'))await unlockWith(pass,remember);
 }
 async function unlockWith(pass,remember){
   const c=await getJSON('crypt.json');
@@ -3453,7 +3465,7 @@ function openMachineEdit(id){
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 function storeWhy(){   // 店舗の一覧が空の理由（空でなければ ''）
   if(config.stores.length)return '';
-  if(!ready())return 'まだ接続されていません。チャットワークの設定リンクをコピーして、下の「コピーした設定リンクで接続」を押すと店舗が選べます';
+  if(!ready())return SETUP_URL?'まだ接続されていません。下の「ログインパスワード」にパスワードを入れて「ログイン」を押すと店舗が選べます':'まだ接続されていません。チャットワークの設定リンクをコピーして、下の「コピーした設定リンクで接続」を押すと店舗が選べます';
   if(cryptOn&&!cryptKey)return 'ログインパスワードを入れると店舗が選べます（下の「ログインパスワード」）';
   return '店舗の一覧を読み込み中です。上の［⟳ 同期］を押してください';
 }
@@ -3684,10 +3696,10 @@ async function doInstall(){
     return openModal(`<div class="card"><h3>iPhone：ホーム画面に追加</h3>
       <ol style="padding-left:1.3em;line-height:2">
         <li>Safariで開いていることを確認（Chromeでも可）</li>
-        <li>画面下（または上）の <b>共有ボタン</b>（□に↑のマーク）をタップ</li>
+        <li>画面下（または上）の <b>共有ボタン</b> <svg width="22" height="26" viewBox="0 0 22 26" style="vertical-align:-6px" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9H4v15h14V9h-3"/><path d="M11 16V2"/><path d="M7 6l4-4 4 4"/></svg> をタップ</li>
         <li>下にスクロールして <b>「ホーム画面に追加」</b> をタップ</li>
         <li>右上の <b>「追加」</b> をタップ</li></ol>
-      <p class="muted">紫のアイコン「機種評価」がホーム画面に出ます。</p><button class="btn sub" data-close>閉じる</button></div>`)}
+      <p class="muted">紫のアイコン「機種評価」がホーム画面に出ます。${SETUP_URL?'<br><b>そのアイコンから開いて、パスワードを入れれば使えます。</b>（このSafariの画面で入れたパスワードは、アイコン側には引き継がれません）':''}</p><button class="btn sub" data-close>閉じる</button></div>`)}
   openModal(`<div class="card"><h3>ホーム画面に追加</h3>
     <ol style="padding-left:1.3em;line-height:2"><li>Chromeの右上 <b>︙</b> をタップ</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b>をタップ</li><li><b>「追加」</b>／<b>「インストール」</b>をタップ</li></ol>
     <p class="muted">メニューに出ない場合は、少し待ってからもう一度お試しください。</p><button class="btn sub" data-close>閉じる</button></div>`);
@@ -3828,6 +3840,11 @@ function askSheet(m,lines,err,onYes){
 function renderConn(){
   const ok=ready(),ios=/iPhone|iPad|iPod/.test(navigator.userAgent),home=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   $('#nc-banner').style.display=ok?'none':'';
+  if(SETUP_URL){
+    const inst=!home&&(ios||/Android/i.test(navigator.userAgent));
+    $('#nc-banner').innerHTML=inst?'⚠ はじめに：①このページを<b>ホーム画面に追加</b> ②追加したアイコンから開いて<b>パスワードを入れる</b>だけで使えます。<b>ここをタップ</b>':'⚠ まだ接続されていません。<b>ここをタップ</b>して、パスワードを入れて「ログイン」を押してください。';
+    $('#lk-card').style.display=ok?'':'none';   // パスワードで接続できる間は設定リンク欄を隠す
+  }
   $('#lk-note').innerHTML=ok?'<span class="badge ok">接続済み</span><span class="muted"> 別の設定リンクに替える時は<u>ここをタップ</u></span>'
     :`<div class="dupw" style="margin:0 0 8px">まだ接続されていません。受け取った<b>設定リンクを長押し→コピー</b>して、下に貼り付けてください。${ios&&home?'<br>※ホーム画面のアイコンから開いたアプリは、Safariとは設定が別です。ここで貼り付けて接続してください。':''}</div>`;
   $('#lk-card').classList.toggle('lk-ok',ok);
@@ -4007,6 +4024,13 @@ function bind(){
     if(!ready()){
       const c=setupCode($('#k-pass').value);
       if(c){try{await applySetup(c,true);$('#k-pass').value=''}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}return}
+      if(SETUP_URL&&$('#k-pass').value){
+        const pass=$('#k-pass').value,rem=$('#k-remember').checked;
+        try{setSync('接続中…');await connectByPass(pass,rem);$('#k-pass').value='';toast('接続しました。店舗を選んで固定してください');
+          renderAll();loadAll();switchTab('set');setTimeout(()=>$('#s-store').scrollIntoView({behavior:'smooth',block:'center'}),300)}
+        catch(e){setSync('');toast(e.message)}
+        return;
+      }
       toast('まだ接続されていません。先に「接続（設定リンク）」に設定リンクを貼り付けてください');
       $('#lk-card').classList.remove('lk-ok');$('#lk-card').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$('#lk-in').focus(),400);return;
     }
@@ -4050,7 +4074,9 @@ function bind(){
     try{await applySetup(c,true)}catch(e){toast('設定リンクが正しくありません。もう一度コピーしてください')}
   };
   $('#lk-note').onclick=()=>{if(ready()){$('#lk-card').classList.remove('lk-ok');$('#lk-in').focus()}};
-  $('#nc-banner').onclick=()=>{switchTab('set');window.scrollTo(0,0);setTimeout(()=>$('#lk-in').focus(),200)};
+  $('#nc-banner').onclick=()=>{switchTab('set');window.scrollTo(0,0);
+    if(SETUP_URL&&!isStandalone()&&(IOS_DEV||/Android/i.test(navigator.userAgent)))return setTimeout(doInstall,200);
+    setTimeout(()=>$(SETUP_URL?'#k-pass':'#lk-in').focus(),200)};
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)return;
     if(pending.length||(Date.now()-lastLoad>(isAdmin()?SH_MIN_MS:3*60*1000)&&(!cryptOn||cryptKey)))loadAll();   // アプリに戻ったら最新にする（表の取り込みも）
